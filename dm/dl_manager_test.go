@@ -490,3 +490,25 @@ func waitVerify(m *dlManager, id string) string {
 	}
 	return "checking"
 }
+
+func TestDlWholeStream(t *testing.T) {
+	in := "https://scontent.fisb17-1.fna.fbcdn.net/o1/v/t2/f2/m367/AQP.mp4?_nc_cat=108&efg=eyJ%3D&bytestart=883&ccb=17-1&oh=00_AQ&oe=6B13&byteend=459409"
+	want := "https://scontent.fisb17-1.fna.fbcdn.net/o1/v/t2/f2/m367/AQP.mp4?_nc_cat=108&efg=eyJ%3D&ccb=17-1&oh=00_AQ&oe=6B13"
+	if got := dlWholeStream(in); got != want {
+		t.Fatalf("got %s", got)
+	}
+	for _, same := range []string{
+		"https://example.com/v.mp4?bytestart=1&byteend=2",          // another site: its values mean what it says
+		"https://x.fbcdn.net/v.mp4?bytestart=1",                    // only one of the two
+		"https://x.fbcdn.net/v.mp4?oh=1",                           // nothing to cut
+		"https://x.fbcdn.net.evil.com/v.mp4?bytestart=1&byteend=2", // not Facebook's host
+		"not a url %%",
+	} {
+		if got := dlWholeStream(same); got != same {
+			t.Errorf("%s must stay as it is: %s", same, got)
+		}
+	}
+	if got := dlWholeStream("https://video.cdninstagram.com/v/x.mp4?byteend=9&bytestart=0&a=b"); got != "https://video.cdninstagram.com/v/x.mp4?a=b" {
+		t.Errorf("instagram: %s", got)
+	}
+}
