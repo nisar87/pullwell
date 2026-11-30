@@ -503,6 +503,35 @@ func dlCleanHash(h string) (string, error) {
 	return "", errors.New("the checksum has the wrong length (MD5, SHA-1, SHA-256 or SHA-512)")
 }
 
+// dlWholeStream: Facebook and Instagram play a video in pieces and the page asks for each with "bytestart" and
+// "byteend" in the link. A piece that starts after the first bytes has no header (the file's "moov" box), so no player
+// opens it, and the download is only a few hundred KB. Without the two values the server sends the whole stream.
+func dlWholeStream(link string) string {
+	u, err := url.Parse(link)
+	if err != nil {
+		return link
+	}
+	h := strings.ToLower(u.Hostname())
+	if !(strings.HasSuffix(h, ".fbcdn.net") || strings.HasSuffix(h, ".cdninstagram.com")) {
+		return link
+	}
+	q := u.Query()
+	if q.Get("bytestart") == "" || q.Get("byteend") == "" {
+		return link
+	}
+	// the rest of the query is kept exactly as it was (it carries the signature): only the two values are cut out
+	var keep []string
+	for _, part := range strings.Split(u.RawQuery, "&") {
+		k, _, _ := strings.Cut(part, "=")
+		if k == "bytestart" || k == "byteend" {
+			continue
+		}
+		keep = append(keep, part)
+	}
+	u.RawQuery = strings.Join(keep, "&")
+	return u.String()
+}
+
 func (m *dlManager) add(a dlAdd) (*dlItem, error) {
 	if it, err := m.addTorrent(a); it != nil || err != nil {
 		return it, err
@@ -512,6 +541,7 @@ func (m *dlManager) add(a dlAdd) (*dlItem, error) {
 		return nil, err
 	}
 	link, auth := dlSplitAuth(link)
+	link = dlWholeStream(link)
 	if auth != "" {
 		h := map[string]string{}
 		for k, v := range a.Header {

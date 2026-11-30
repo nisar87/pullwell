@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.2 (2026-12-01)
+
+- Facebook and Instagram videos: the video button could send one small piece of the video (a link with `bytestart` and
+  `byteend`), which downloaded as a few hundred KB file with no header that no player can open. Pullwell now cuts those
+  two values out of Facebook and Instagram links, so the server sends the whole stream. Facebook keeps picture and
+  sound in separate streams, so the file has the picture and may have no sound.
+
 ## 0.17.1 (2026-11-25)
 
 - **Connect a browser** has an **Add to Edge** button next to **Add to Chrome**; it opens the extension's page in
