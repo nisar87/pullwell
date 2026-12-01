@@ -994,7 +994,7 @@ function optionsBody(tab){
   if (tab === 'updates') {
     const u = UPD || {};
     const state = u.status === 'downloading' ? `Downloading… ${u.progress || 0}%` : u.status === 'installing' ? `Installing: ${esc(APP.name)} restarts in a moment.`
-      : u.available ? `<b>Version ${esc(u.latest)} is ready.</b>` : u.error ? 'Could not check for updates.' : u.checked ? 'You have the newest version.' : 'Not checked yet.';
+      : u.available ? `<b>Version ${esc(u.latest)} is ready.</b>` : updNote && !u.error && updNote.t === 'You already have the newest version.' ? 'You already have the newest version.' : u.error ? 'Could not check for updates.' : u.checked ? 'You have the newest version.' : 'Not checked yet.';
     return orow('Version', `${esc(APP.name)} ${esc(u.current || APP.version)}${u.build && u.build !== 'dev' ? ' (build ' + esc(u.build.slice(0, 7)) + ')' : ''} · ${state}${u.error ? `<br><span class="bad">${esc(u.error)}</span>` : ''}`,
         `<div class="row" style="flex-wrap:nowrap"><button class="btn" id="updCheck"${u.status && u.status !== 'idle' ? ' disabled' : ''}>Check now</button>${u.available ? `<button class="btn pri" id="updInstall"${u.status !== 'idle' ? ' disabled' : ''}>Install and restart</button>` : ''}</div>`)
       + orow('Install updates by themselves', `When an update is ready and nothing is downloading, ${esc(APP.name)} installs it and restarts. Unfinished downloads continue afterwards.`, tog('id="updAuto"', u.auto, 'Install updates by themselves'))
@@ -1070,6 +1070,24 @@ async function extConnect(){
   tick();
 }
 
+// "Check now": the button waits (disabled, "Checking…") for at least a moment so it is clear something happened, then
+// says what was found, in the page and as a message.
+let updNote = null;
+async function updCheck(){
+  const b = $('#updCheck'); if (!b || b.disabled) return;
+  b.disabled = true; b.textContent = 'Checking…';
+  const t0 = Date.now(); let bad = false;
+  try { UPD = await api('update', {action: 'check'}); } catch(e){ bad = true; }
+  if (UPD && UPD.error) bad = true;
+  await new Promise(r => setTimeout(r, Math.max(0, 1300 - (Date.now() - t0))));
+  updNote = bad ? {t: 'Could not check for updates. Check your internet connection and try again.', bad: true}
+    : UPD && UPD.available ? {t: 'A new version is ready to install.'} : {t: 'You already have the newest version.'};
+  updAt = Date.now(); renderBanner();
+  const dlg = $('#dlDlg'); if (dlg) delete dlg.dataset.h; // the button was changed by hand: draw the page again even if it looks the same as before
+  if (optTab === 'updates' && $('.opt')) showOptions('updates');
+  toast(updNote.t, updNote.bad);
+}
+
 async function updAction(body, msg){
   try { UPD = await api('update', body); if (msg) toast(msg); }
   catch(e){ toast(e.message, true); await loadUpd(); }
@@ -1104,7 +1122,7 @@ document.addEventListener('click', async e => {
   if (t.dataset.act === 'cancelPower') return dlAct({action:'cancelPower'}, 'Shutdown cancelled');
   if (t.dataset.act === 'diagOk' || t.dataset.act === 'diagOff') { const on = t.dataset.act === 'diagOk'; try { await api('app', {diag: on}); await loadAppCfg(); toast(on ? 'Problem reports are on.' : 'Problem reports are off.'); } catch(err){ toast(err.message, true); } return renderBanner(); }
   if (t.dataset.act === 'updInstall' || t.id === 'updInstall') return updAction({action:'install'}, 'Installing the update…');
-  if (t.id === 'updCheck') return updAction({action:'check'}, null);
+  if (t.id === 'updCheck') return updCheck();
   if (t.id === 'updAuto') return updAction({action:'settings', auto: !(UPD && UPD.auto)}, null);
   if (t.id === 'updBack') { const r = await askBox({title:'Go back to the previous version?', text:`${APP.name} restarts with the version you had before. Downloads continue afterwards.`, ok:'Go back'}); if (r.ok) updAction({action:'rollback'}, 'Going back…'); return; }
   const tb = t.dataset.tb;

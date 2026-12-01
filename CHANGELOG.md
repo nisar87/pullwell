@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.3 (2026-12-02)
+
+- Options → Updates → **Check now** now shows that it is working: the button is disabled and says "Checking…" for a
+  moment, then the page and a message say what was found: "You already have the newest version.", "A new version is
+  ready to install." or "Could not check for updates. Check your internet connection and try again.". The button is
+  ready again afterwards.
+
 ## 0.17.2 (2026-12-01)
 
 - Facebook and Instagram videos: the video button could send one small piece of the video (a link with `bytestart` and
