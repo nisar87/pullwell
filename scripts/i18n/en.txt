@@ -721,3 +721,7 @@
 721|Not used for a while.
 722|Add to Edge
 723|Open the Edge store page
+724|Checking…
+725|Could not check for updates. Check your internet connection and try again.
+726|A new version is ready to install.
+727|You already have the newest version.

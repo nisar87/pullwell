@@ -96,6 +96,26 @@ check('a current extension gets no banner', !(await js(`!!document.getElementByI
 await js(`showOptions('browser')`); await sleep(500);
 check('Options → Browser shows its version', (await js(`document.querySelector('.opt').innerText`)).includes('Extension 0.15.0'));
 await shot('options-current-en');
+
+// Options → Updates → Check now: the button shows it is working, then says what it found
+await js(`showOptions('updates')`); await sleep(500);
+const upd = (over) => js(`window.__upd = Object.assign({status:'idle', checked:true, available:false, current:APP.version, build:APP.build, auto:true}, ${JSON.stringify(over)}); window.__real = window.__real || api; window.api = async (p, b) => (p === 'update' ? (await new Promise(r => setTimeout(r, 150)), window.__upd) : window.__real(p, b)); UPD = window.__upd; showOptions('updates')`);
+await upd({});
+await jsClick('#updCheck'); await sleep(250);
+check('Check now is disabled and says it is checking', await js(`document.querySelector('#updCheck').disabled && document.querySelector('#updCheck').textContent === 'Checking…'`), await js(`document.querySelector('#updCheck')?.textContent`));
+await sleep(1600);
+check('then it is enabled again', await js(`!document.querySelector('#updCheck').disabled && document.querySelector('#updCheck').textContent === 'Check now'`));
+check('and it says there is no newer version, in the page and as a message', await js(`document.querySelector('.opt').innerText.includes('You already have the newest version.') && document.querySelector('#toast').textContent === 'You already have the newest version.'`), await js(`document.querySelector('#toast').textContent`));
+await upd({available:true, latest:'9.9.9'});
+await jsClick('#updCheck'); await sleep(1900);
+check('a newer version is announced', await js(`document.querySelector('#toast').textContent === 'A new version is ready to install.' && !!document.querySelector('#updInstall')`));
+await upd({error:'no connection'});
+await jsClick('#updCheck'); await sleep(1900);
+check('a failed check says what to do', await js(`document.querySelector('#toast').textContent.startsWith('Could not check for updates. Check your internet connection')  && !document.querySelector('#updCheck').disabled`), await js(`JSON.stringify([document.querySelector('#updCheck').disabled, document.querySelector('#updCheck').textContent])`));
+await jsClick('#updCheck'); await sleep(1900);
+check('checking again with the same result also ends with the button ready', await js(`!document.querySelector('#updCheck').disabled && document.querySelector('#updCheck').textContent === 'Check now'`));
+await shot('updates-check-en');
+await js(`window.api = window.__real`);
 await js(`localStorage.removeItem('pw.lang')`);
 check('no script errors', errors.length === 0, errors.join(' ; '));
 console.log(results.join('\n'));
