@@ -971,7 +971,7 @@ function optionsBody(tab){
     + orow('Language', 'The language of the menus and dialogs. Anything not translated yet stays in English.', `<select class="sel" id="optLang">${langChoices().map(o => `<option value="${o[0]}"${I18N.choice === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`)
     + orow('Appearance', '', `<select class="sel" id="optTheme">${[['auto','Same as Windows'],['light','Light'],['dark','Dark']].map(o => `<option value="${o[0]}"${store.get('theme', 'auto') === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`);
   if (tab === 'connection') return orow('Downloads at the same time', 'More than 3 can slow each one down. Recommended: 3.', num('dlMax', [1,2,3,4,5,6,8,10], c.maxActive))
-    + orow('Connections per download', `How many parallel connections one file uses. Some websites refuse many; ${esc(APP.name)} lowers it by itself. Recommended: 8.`, num('dlPer', [1,2,4,6,8,12,16,24,32], c.maxPerLine))
+    + orow('Connections per download', `How many parallel connections one file uses. Some websites refuse many; ${esc(APP.name)} lowers it by itself. Recommended: 8.`, num('dlPer', [1,2,4,6,8,12,16], c.maxPerLine))
     + orow('Speed limit for all downloads', 'Keeps some speed free for everything else.', limSel('limitAll', c.limitAll))
     + (APPCFG ? orow('Proxy', esc(APPCFG.systemProxy || ''), `<div style="display:grid;gap:6px;justify-items:end">
         <select class="sel" id="pxMode">${[['system','Same as Windows'],['none','No proxy'],['manual','This proxy:']].map(o => `<option value="${o[0]}"${((APPCFG.proxy||{}).mode || 'system') === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>

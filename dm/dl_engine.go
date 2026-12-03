@@ -47,6 +47,7 @@ type dlSpec struct {
 	Path       string   // final file
 	Lines      []string // allowed lines, empty = all
 	MaxPerLine int
+	Fixed      bool // the person chose the number of connections for this download: open all of them, and do not tune it
 	// Pick chooses the final path once the server has told us the file name (used when Path is empty).
 	Overwrite bool // replace a file that has the final name
 	MaxHeight int  // streams: the tallest picture wanted, in pixels (0 = the best there is)
@@ -483,6 +484,24 @@ func newDlTask(spec dlSpec, env dlEnv) *dlTask {
 	return t
 }
 
+// SetConns changes the number of connections per line while the download runs: n > 0 is the person's choice (all of
+// them are opened at once and kept), 0 gives it back to the automatic tuning with `auto` as the most.
+func (t *dlTask) SetConns(n, auto int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.spec.Fixed = n > 0
+	if n <= 0 {
+		n = auto
+	}
+	t.spec.MaxPerLine = n
+	for _, r := range t.runs {
+		r.max = n
+		if t.spec.Fixed || r.target > n {
+			r.target = n
+		}
+	}
+}
+
 func (t *dlTask) setNote(s string) {
 	t.mu.Lock()
 	t.note = s
@@ -883,6 +902,9 @@ func (t *dlTask) syncLines() {
 			r.target = dlStartConn
 			if t.info.Size >= 32<<20 && t.info.Ranges { // a big file: open as many connections at once as a download manager would
 				r.target = dlStartBig
+				if r.max > r.target { // the person asked for more than the usual start (12 or 16): start with that many
+					r.target = r.max
+				}
 				if r.target > r.max {
 					r.target = r.max
 				}
@@ -891,6 +913,9 @@ func (t *dlTask) syncLines() {
 				}
 			}
 			if r.target > r.max {
+				r.target = r.max
+			}
+			if t.spec.Fixed {
 				r.target = r.max
 			}
 			t.runs[l.Name] = r
@@ -978,6 +1003,9 @@ func (t *dlTask) measure() {
 func (t *dlTask) grow() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.spec.Fixed { // the person chose the number: only a website refusing (429/503) lowers it
+		return
+	}
 	total := 0
 	for _, r := range t.runs {
 		total += r.target

@@ -42,6 +42,7 @@ type simSrv struct {
 	failFirst   int32
 	slowEvery   int32 // every Nth request is served at slowRate (a throttled connection)
 	slowRate    float64
+	peak        int  // the most simultaneous connections from one address
 	needReferer bool // a request without a Referer is refused with 403 (anti-hotlinking)
 }
 
@@ -123,6 +124,9 @@ func (s *simSrv) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.live[ip]++
+	if s.live[ip] > s.peak {
+		s.peak = s.live[ip]
+	}
 	etag := s.etag
 	drop := s.dropEvery
 	if s.changeAfter > 0 && n > s.changeAfter {
@@ -320,3 +324,5 @@ func init() { enabledFlag.set(true); btAllowLoopback = true } // the tests use t
 func ctxTimeout(d time.Duration) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), d)
 }
+
+func (s *simSrv) peakConns() int { s.mu.Lock(); defer s.mu.Unlock(); return s.peak }
