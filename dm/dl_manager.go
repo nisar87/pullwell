@@ -734,7 +734,7 @@ func (m *dlManager) startLocked(e *dlEntry) {
 	} else {
 		spec := dlSpec{URL: e.URL, Header: e.Header, Path: e.Path, Lines: e.Lines, MaxPerLine: m.cfg.MaxPerLine, NoPrivate: e.Web}
 		if e.Conns > 0 {
-			spec.MaxPerLine = e.Conns
+			spec.MaxPerLine, spec.Fixed = e.Conns, true
 		}
 		spec.MaxHeight = e.Height
 		spec.Overwrite = m.cfg.OnExists == "overwrite"

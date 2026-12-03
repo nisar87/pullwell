@@ -301,6 +301,9 @@ func (m *dlManager) setConns(id string, n int) error {
 		}
 		e.Conns = n
 		m.elog(e, "Connections per line: %d", n)
+		if t, ok := e.task.(interface{ SetConns(n, auto int) }); ok { // running: it takes effect now
+			t.SetConns(n, m.cfg.MaxPerLine)
+		}
 		return nil
 	})
 }

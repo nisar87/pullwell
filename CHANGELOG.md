@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.17.4 (2026-12-03)
+
+- **Connections you choose are used.** A big file used to open 8 connections and add more only while the speed kept
+  rising, so 12 or 16 set in Options or in a download's Properties still showed 8. Now a number set in Properties
+  opens that many connections at once and keeps them (only a website refusing with "too many requests" lowers it), and
+  the number in Options → Connection → Connections per download is the start for big files when it is above 8.
+- Changing Connections in a running download's Properties takes effect at once; before, it waited for the next
+  pause and resume.
+- Options → Connection no longer offers 24 and 32 connections: they were never accepted (the limit is 16) and fell
+  back to 8 without saying so.
+
 ## 0.17.3 (2026-12-02)
 
 - Options → Updates → **Check now** now shows that it is working: the button is disabled and says "Checking…" for a
