@@ -34,6 +34,8 @@
 
 ## Unreleased
 
+- Windows shutting down, restarting or signing out is now recorded as such, so problem reports no longer count it as
+  "the last run did not end by itself". All 3 reporting installs showed one such run each, with no crash text.
 - Problem reports now name a site's refusal of a browser download "site-refused" (it was logged as an unknown error) and
   count how often the same link comes again within a minute, so a retry loop can be told from many links. Seen on 1 of
   2 installs; no change in behaviour.

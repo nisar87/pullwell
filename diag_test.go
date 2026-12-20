@@ -84,6 +84,24 @@ func TestLastRunAndCrashFile(t *testing.T) {
 	diagStop()
 }
 
+func TestSessionEndIsNotAnUncleanRun(t *testing.T) {
+	root := t.TempDir()
+	logInit(root)
+	runMarker, crashFile = "", ""
+	t.Cleanup(func() { runMarker, crashFile = "", "" })
+	diagStart(root)
+	diagSessionEnd() // Windows ends the session; the process is killed without diagStop
+	diagStart(root)
+	txt := logText(t)
+	if strings.Contains(txt, "did not end by itself") {
+		t.Fatalf("a Windows session end is not an unclean run:\n%s", txt)
+	}
+	if !strings.Contains(txt, "last run: ended because Windows was shutting down") {
+		t.Fatalf("the next start says why the last run ended:\n%s", txt)
+	}
+	diagStop()
+}
+
 func TestCountsAndScriptErrors(t *testing.T) {
 	logInit(t.TempDir())
 	logCount("b")
