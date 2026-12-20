@@ -131,6 +131,8 @@ func diagStart(dir string) {
 	switch b, err := os.ReadFile(runMarker); {
 	case err != nil:
 		logf("last run: none seen in this folder (first start)")
+	case strings.HasPrefix(string(b), "ended") && strings.Contains(string(b), "windows session end"):
+		logf("last run: ended because Windows was shutting down or signing out")
 	case strings.HasPrefix(string(b), "ended"):
 		logf("last run: ended normally")
 	default:
@@ -177,6 +179,17 @@ func diagStop() {
 		if st, err := os.Stat(crashFile); err == nil && st.Size() == 0 {
 			_ = os.Remove(crashFile)
 		}
+	}
+}
+
+// diagSessionEnd is called when Windows tells the program that the session is ending (shutdown, restart, sign-out).
+// The process is ended right after, so the marker says so; otherwise the next start counts it as a run that did not
+// end by itself.
+func diagSessionEnd() {
+	logf("windows: the session is ending (shutdown, restart or sign-out)")
+	flushCounts()
+	if runMarker != "" {
+		_ = os.WriteFile(runMarker, []byte("ended "+time.Now().Format("2006-01-02 15:04:05")+" windows session end"), 0o644)
 	}
 }
 

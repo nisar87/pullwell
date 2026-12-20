@@ -52,6 +52,7 @@ const (
 	wmQuitTray   = 0x0400 + 2
 	wmTimer      = 0x0113
 	wmClose      = 0x0010
+	wmEndSession = 0x0016
 	wmCopyData   = 0x004A
 	wmLBtnUp     = 0x0202
 	wmRBtnUp     = 0x0205
@@ -340,6 +341,12 @@ func trayProc(hwnd, msg, wp, lp uintptr) uintptr {
 		return 0
 	case wmClipboardUpdate:
 		onClipboardUpdate(hwnd)
+		return 0
+	case wmEndSession:
+		if wp != 0 { // the session really ends (it was not cancelled)
+			savePlacement()
+			diagSessionEnd()
+		}
 		return 0
 	case wmQuitTray, wmClose:
 		savePlacement()
