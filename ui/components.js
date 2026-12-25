@@ -20,7 +20,7 @@ const UI = (() => {
   const icon = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[k] || paths.Other}</svg>`;
   const fileBadge = v => `<span class="fi ${esc(v.category || 'Other')}" aria-hidden="true">${icon(v.category)}<span>${esc(extOf(v))}</span></span>`;
   function title(vw, queues){
-    return ({all:'All downloads', active:'Downloading', unfinished:'Unfinished', finished:'Finished', errors:'Needs attention'})[vw.k]
+    return ({all:'All downloads', active:'Downloading', unfinished:'Unfinished', finished:'Finished', errors:'Failed'})[vw.k]
       || (vw.k === 'cat' ? vw.v : vw.k === 'queue' ? (queues.find(q => q.id === vw.v)?.name || 'Main queue') : 'All downloads');
   }
   function workspace(){
@@ -29,32 +29,26 @@ const UI = (() => {
     if (titleEl.textContent !== current) titleEl.textContent = current;
     titleEl.toggleAttribute('data-nt', view.k === 'queue' && !!view.v);
     $('#viewCount').textContent = count;
-    const hint = q.trim() ? I18N.t('Search results for') + ' “' + q.trim() + '”' : ({
-      all:'Your files, moving in the right direction.', active:'A little momentum. Everything moving, right here.',
-      unfinished:'Pick up where you left off.', finished:'All wrapped up. Your files are ready.',
-      errors:'A little help to get things moving again.', cat:'A place for every kind of file.', queue:'Downloads on your schedule.',
-    })[view.k] || 'Your files, moving in the right direction.';
-    const hintEl = $('#viewHint');
-    const translated = q.trim() ? hint : I18N.t(hint);
-    if (hintEl.textContent !== translated) hintEl.textContent = translated;
-    hintEl.toggleAttribute('data-nt', !!q.trim());
+    const hintEl = $('#viewHint'), search = q.trim(), hint = search ? I18N.t('Search results for') + ' “' + search + '”' : '';
+    if (hintEl.textContent !== hint) hintEl.textContent = hint;
+    hintEl.hidden = !hint; hintEl.toggleAttribute('data-nt', !!hint);
     const active = DL.items.filter(v => v.state === 'downloading').length;
-    setHTML($('#transferSummary'), `<span class="transfer-dot${active ? ' running' : ''}" aria-hidden="true"></span><span>${active ? `<b>${active}</b> ${I18N.t('downloading')}` : I18N.t('Ready when you are')}<small data-nt>${active ? bytes(DL.speed || 0) + '/s' : I18N.t('All systems quiet')}</small></span>`);
+    setHTML($('#transferSummary'), `<span class="transfer-dot${active ? ' running' : ''}" aria-hidden="true"></span><span>${active ? `<b>${active}</b> ${I18N.t('downloading')}` : I18N.t('Nothing downloading')}<small data-nt>${bytes(DL.speed || 0)}/s</small></span>`);
     $('#densityToggle').setAttribute('aria-pressed', String(!!uiPrefs.dense));
     $('#densityToggle').title = I18N.t(uiPrefs.dense ? 'Comfortable' : 'Compact');
     $('#main').setAttribute('aria-busy', 'false');
     $('#loading').hidden = true;
   }
   function emptyState(){
-    const search = !!q.trim(), filtered = DL.items.length > 0;
-    const heading = search ? 'No matches this time' : filtered ? 'Nothing here. Yet.' : 'Good things are on the way';
-    const description = search ? 'Try a different name or clear your search to see your files.' : filtered
-      ? 'Downloads that belong here will appear automatically.' : 'Add your first link. We’ll take it from here.';
+    const search = !!q.trim(), filtered = DL.items.length > 0, errors = filtered && view.k === 'errors';
+    const heading = search ? 'No matches' : errors ? 'No problems' : filtered ? 'Nothing here' : 'No downloads yet';
+    const description = search ? 'Try another name or clear the search.' : errors ? 'Downloads that fail appear here.' : filtered
+      ? 'Matching downloads appear here.' : 'Paste a link to start.';
     return `<div class="empty-art${search ? ' searching' : ''}" aria-hidden="true"><span class="art-orbit"></span><span class="art-file">${icon(search ? 'search' : 'arrow')}</span><span class="art-spark one"></span><span class="art-spark two"></span></div>
       <h2>${heading}</h2><p>${description}</p><div class="empty-actions">${search
         ? '<button class="btn pri" id="clearSearch">Clear search</button>'
-        : '<button class="btn pri" id="emptyAdd">New download</button>' + (filtered ? '<button class="btn" id="showAll">All downloads</button>' : '')}</div>
-      ${!filtered && !search ? '<div class="empty-tip"><kbd>Ctrl</kbd> + <kbd>V</kbd> <span>to paste a link, or drop a file here</span></div>' : ''}
+        : (errors ? '' : '<button class="btn pri" id="emptyAdd">New download</button>') + (filtered ? '<button class="btn" id="showAll">All downloads</button>' : '')}</div>
+      ${!filtered && !search ? '<div class="empty-tip"><kbd>Ctrl</kbd> + <kbd>V</kbd> <span>to paste a link, or drop a link or .torrent file here</span></div>' : ''}
       ${!filtered && !search && !(DL.ext?.browsers || []).length ? `<button class="browser-connect" id="emptyExt">${icon('browser')}<span>Connect a browser…</span><span aria-hidden="true">↗</span></button>` : ''}`;
   }
   // Label legacy fields from their visible label/row; no placeholder-only fields.

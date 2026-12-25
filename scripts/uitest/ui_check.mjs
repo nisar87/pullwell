@@ -86,7 +86,7 @@ check('Escape closes the menu', !(await js('!!document.querySelector(".ctx")')))
 const pr = await js('(() => { const tr = [...document.querySelectorAll("#tb tr")].find(t => /Paused/.test(t.textContent)); const r = tr.getBoundingClientRect(); return [r.left + 80, r.top + r.height/2]; })()');
 await click(pr[0], pr[1]); await sleep(150);
 await key('Enter', 'Enter', 1, 13); await sleep(500);
-check('Alt+Enter opens Properties', /Parts of the file|What happened/.test(await js('document.querySelector("#dlDlg") ? document.querySelector("#dlDlg").textContent : ""')));
+check('Alt+Enter opens Properties', /Parts of the file|History/.test(await js('document.querySelector("#dlDlg") ? document.querySelector("#dlDlg").textContent : ""')));
 await shot('03-properties');
 await key('Escape', 'Escape', 0, 27); await sleep(200);
 
@@ -95,7 +95,7 @@ let b = await center('[data-tb="add"]'); await click(b[0], b[1]); await sleep(30
 check('New download dialog opens with focus in the box', await js('document.activeElement && document.activeElement.id === "addUrl"'));
 await send('Input.insertText', {text: `${fx}/file/3MB`});
 await key('Enter', 'Enter', 0, 13); await sleep(1500);
-check('link is checked and file info shown', /Download file info/.test(await js('document.querySelector("#dlDlg").textContent')));
+check('link is checked and file info shown', /New download/.test(await js('document.querySelector("#dlDlg").textContent')) && await js('!!document.querySelector("#dlName")'));
 await shot('04-file-info');
 b = await center('#dlGo'); await click(b[0], b[1]); await sleep(2500);
 check('download added from the dialog', (await js('document.querySelectorAll("#tb tr").length')) === 6);
@@ -108,6 +108,19 @@ check('options tabs work', /Run a program after each download/.test(await js('do
 const cc = await center('[data-opt="connection"]'); await click(cc[0], cc[1]); await sleep(200);
 await js(`(() => { const s = document.querySelector('#dlMax'); s.value = '5'; s.dispatchEvent(new Event('change', {bubbles: true})); })()`); await sleep(800);
 check('changing a setting saves it and keeps the dialog open', (await js('document.querySelector("#dlMax") && document.querySelector("#dlMax").value')) === '5' && (await (await fetch(url + 'api/downloads')).json()).config.maxActive === 5);
+// a folder that is typed but not saved survives another setting and another page; closing forgets it
+const g1 = await center('[data-opt="general"]'); await click(g1[0], g1[1]); await sleep(200);
+const dir0 = await js('DL.config.dir');
+await js(`(() => { const e = document.querySelector('#dlDir'); e.focus(); e.select(); })()`); await send('Input.insertText', {text: '/tmp/typed-not-saved'});
+await js(`document.querySelector('#catTog, .opt [role=switch][data-act], .opt [role=switch]').click()`); await sleep(900);
+const kept1 = await js(`document.querySelector('#dlDir').value`);
+await js(`showOptions('connection')`); await js(`showOptions('general')`);
+const kept2 = await js(`document.querySelector('#dlDir').value`);
+await js(`document.querySelector('.opt [role=switch]').click()`); await sleep(900);
+check('a typed folder is kept until it is saved', kept1 === '/tmp/typed-not-saved' && kept2 === kept1 && (await js('DL.config.dir')) === dir0, kept1 + ' | ' + kept2);
+await key('Escape', 'Escape', 0, 27); await sleep(200);
+await js(`showOptions('general')`); await sleep(200);
+check('and closing Options forgets it', (await js(`document.querySelector('#dlDir').value`)) === dir0);
 await key('Escape', 'Escape', 0, 27); await sleep(200);
 
 // sidebar filter and sort

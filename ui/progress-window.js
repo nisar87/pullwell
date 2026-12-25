@@ -55,7 +55,7 @@ const ProgressWindow = (() => {
     }
     paintProgress();
     const v = DL.items.find(v => v.id === id);
-    const status = v ? (v.state === 'done' ? I18N.t('Complete') : v.size > 0 ? Math.floor(pctOf(v)) + '%' : I18N.t(dlStateText(v))) : I18N.t('This download was removed');
+    const status = v ? (v.state === 'done' ? I18N.t('Finished') : v.size > 0 ? Math.floor(pctOf(v)) + '%' : I18N.t(dlStateText(v))) : I18N.t('This download was removed');
     document.title = `${status} · ${v?.name || I18N.t('Download progress')} — ${APP.name}`;
     connection(true);
     return true;

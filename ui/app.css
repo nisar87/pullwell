@@ -108,7 +108,7 @@ code{font-family:var(--mono);font-size:.92em;background:var(--sunk);padding:0 4p
 .tb .sp{flex:1}
 .notb .tb .tbtn:not(.pri) span{display:none}
 .notb .tb .tbtn:not(.pri){padding:0 8px}
-@container app (max-width:1100px){ .tb .tbtn.quiet span{display:none} .tb .tbtn.quiet{padding:0 8px} }
+@container app (max-width:1100px){ .tb .tbtn.quiet:not([data-tb=opts],[data-tb=queues]) span{display:none} .tb .tbtn.quiet{padding:0 8px} }
 @container app (max-width:900px){ .tb .tbtn:not(.pri) span{display:none} .tb .tbtn:not(.pri){padding:0 8px} .search{width:170px;flex-basis:170px} }
 @container app (max-width:720px){ .body{grid-template-columns:148px 1fr} .brand span{display:none} }
 
@@ -301,9 +301,10 @@ input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px;margin:0}
 .pggrid .warnv{color:var(--warn)}
 .pglog{margin:12px 22px 0;padding:10px 0 0;border-top:1px solid var(--line);font-size:var(--fs-s);min-height:3.5em;color:var(--mute)}
 .pglog div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pglog span{font-family:var(--num);margin-right:8px}
+.pglog span{font-family:var(--num);margin-inline-end:8px;unicode-bidi:isolate}
 .prog .pfoot{display:flex;gap:8px;align-items:center;padding:14px 22px 18px;margin-top:12px;background:var(--bg);border-top:1px solid var(--line)}
 .prog .pfoot .sp{flex:1}
+#pgFix{display:contents}
 @media (max-width:620px){ .pggrid{grid-template-columns:repeat(2,minmax(0,1fr))} }
 
 /* right-to-left languages: each cell and line takes its direction from its own text, so "3.1 MB" and file names stay readable */
@@ -312,9 +313,15 @@ html[lang=ur] body, html[lang=ar] body { font-family: "Segoe UI", "Tahoma", "Not
 html[lang=hi] body { font-family: "Segoe UI", "Nirmala UI", "Noto Sans Devanagari", system-ui, sans-serif; }
 html[lang=zh] body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif; }
 html[dir=rtl] input, html[dir=rtl] textarea, html[dir=rtl] select { unicode-bidi: plaintext; }
+/* code, paths, links and numbers with a unit read left to right */
+html[dir=rtl] code,html[dir=rtl] #pgBig{direction:ltr;unicode-bidi:isolate}
+html[dir=rtl] :is(#pgRate b,.pggrid .v,.sb b,.transfer-summary small,.st .pt){unicode-bidi:plaintext}
+html[dir=rtl] :is(.pggrid .v,.file-copy .tx){text-align:right}
+html[dir=rtl] #oDir{direction:ltr;text-align:right}
+html[dir=rtl] :is(#addUrl,#dlFolder,#tpDir,#oUrl,#oDir,#oMir,#dlDir,#dlAfterCmd,#pxAddr,#gUrl,#pLink,#pM,#ibVal,#lgHost,.fc,.fs,.fd):not(:placeholder-shown){direction:ltr;text-align:right}
 /* translated labels are longer than the English ones: the toolbar drops its labels earlier */
-@container app (max-width:1360px){ html:not([lang=en]) .tb .tbtn.quiet span{display:none} html:not([lang=en]) .tb .tbtn.quiet{padding:0 8px} }
-@container app (max-width:1040px){ html:not([lang=en]) .tb .tbtn:not(.pri) span{display:none} html:not([lang=en]) .tb .tbtn:not(.pri){padding:0 8px} html:not([lang=en]) .search{width:170px;flex-basis:170px} }
+@container app (max-width:1360px){ html:not([lang=en]) .tb .tbtn.quiet:not([data-tb=opts],[data-tb=queues]) span{display:none} html:not([lang=en]) .tb .tbtn.quiet{padding:0 8px} }
+@container app (max-width:1040px){ html:not([lang=en]) .tb .tbtn:not(.pri):not([data-tb=opts],[data-tb=queues]) span{display:none} html:not([lang=en]) .tb .tbtn:not(.pri){padding:0 8px} html:not([lang=en]) .search{width:170px;flex-basis:170px} }
 
 /* ---------- workspace composition ---------- */
 svg{flex-shrink:0}
@@ -396,6 +403,10 @@ td.nm .fi > span{position:absolute;bottom:0;inset-inline:2px;border-radius:3px;b
 .pt.done::before{content:'✓';margin-inline-end:4px;font-family:var(--sans)}
 .pt.err::before{content:'!';display:inline-block;margin-inline-end:4px;font-weight:700}
 .dense .file-source{display:none}
+/* compact rows have no second line: what went wrong stands next to the name */
+.dense .file-copy:has(.file-note){flex-direction:row;align-items:baseline;gap:10px}
+.dense .file-copy:has(.file-note) .tx{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+.dense .file-source.file-note{display:block;flex:1 1 45%}
 .dense td.nm .fi{height:25px;width:25px;min-width:25px}
 .dense td.nm .fi svg{width:17px;height:19px}
 .dense td.nm .fi > span{font-size:7px;line-height:10px}
@@ -429,6 +440,8 @@ kbd{font-family:var(--sans)}
 .sb > .selectable{overflow:hidden;text-overflow:ellipsis;min-width:60px}
 .sb .stlim{min-height:26px;display:inline-flex;align-items:center;gap:3px}
 .toast{border-radius:12px;padding:12px 18px;bottom:46px;line-height:1.5}
+.toast.line span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body:has(> #dlDlg) .toast{top:16px;bottom:auto} /* the buttons of a dialog are at the bottom */
 .wiz{padding:20px;backdrop-filter:blur(3px)}
 .card > h3,.card > .row:first-child h3{padding-inline-end:32px;font-size:19px;line-height:1.35;margin-bottom:12px;letter-spacing:0}
 .dialog-close{position:absolute;inset-block-start:14px;inset-inline-end:14px;width:30px;height:30px;min-width:30px;border-color:transparent;background:transparent;z-index:1}
@@ -442,6 +455,8 @@ textarea.inp{font-size:13px;padding:10px;line-height:1.7}
 .card .note{margin-block:12px;padding:12px 14px;line-height:1.65}
 .card h4{margin-top:20px;color:var(--text)}
 .card .dfoot{padding-top:16px;border-top:1px solid var(--line)}
+/* the buttons of a long dialog stay in sight while it scrolls */
+.wiz > .card > .dfoot{position:sticky;bottom:-20px;z-index:1;flex-wrap:wrap;margin:18px -24px -20px;padding:14px 24px 20px;background:var(--surface)}
 .card details{padding:10px 0}
 .card summary{list-style-position:inside;border-radius:var(--r);padding:4px 0}
 .tog{width:36px;height:21px}
@@ -489,6 +504,7 @@ textarea.inp{font-size:13px;padding:10px;line-height:1.7}
 .progress-window-bar{display:flex;align-items:center;gap:16px;min-height:55px;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--bg)}
 .progress-window-brand{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:650}
 .progress-window-brand svg{width:25px;height:25px;padding:4px;background:var(--accent);border-radius:7px;fill:none;stroke:var(--accent-ink);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.progress-window-bar .sp{flex:1}
 .progress-window-bar h1{font-size:12px;color:var(--mute);font-weight:400;margin:0}
 #progressContent{display:flex;flex:1;min-height:0;flex-direction:column}
 #progressContent > .prog{flex:1;width:100%;max-width:none!important;max-height:none;border:0;border-radius:0;box-shadow:none;display:flex;flex-direction:column;animation:none}
@@ -540,7 +556,7 @@ textarea.inp{font-size:13px;padding:10px;line-height:1.7}
   .side .it span{white-space:nowrap}
   .workspace{flex:1;width:100%;min-height:0;border-radius:12px}.noside .side{display:none}
   .sb{padding-inline:12px;gap:12px}.sb > span:nth-child(2),.sb .spark,.sb > .selectable{display:none}
-  .wiz{padding:10px;backdrop-filter:blur(2px)}.card{padding:22px 18px 18px;max-height:calc(100dvh / var(--zoom,1) - 20px)}
+  .wiz{padding:10px;backdrop-filter:blur(2px)}.card{padding:22px 18px 18px;max-height:calc(100dvh / var(--zoom,1) - 20px)}.wiz > .card > .dfoot{bottom:-18px;margin:18px -18px -18px;padding:12px 18px 18px}
   .card > h3{font-size:19px;padding-inline-end:25px}.card .inp,.card .sel,.search{font-size:16px}
   .card .row{row-gap:10px}.card .btn{min-height:40px;padding-inline:12px}
   .opt{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:min(530px,calc(100dvh / var(--zoom,1) - 150px));margin-inline:-18px}
@@ -552,6 +568,9 @@ textarea.inp{font-size:13px;padding:10px;line-height:1.7}
   .empty{padding:26px 18px;min-height:330px}.empty-art{height:83px;width:102px;margin-bottom:14px}.art-file{height:65px;width:55px}.empty h2{font-size:21px}.empty p{font-size:13px}
 }
 @media (pointer:coarse){.btn,.tb .tbtn,.mb button,.iconbtn{min-height:44px}.side .it{min-height:44px}.ctx button{min-height:40px}}
+html[dir=rtl] tr:is(.cur,.run) td:first-child,html[dir=rtl] table.dl tbody tr.cur td:first-child{box-shadow:inset -3px 0 0 var(--accent)}
+html[dir=rtl] .card > h3[dir=auto]{padding-right:0;padding-left:36px;text-align:right}
+html[dir=rtl] .prog .ph :is(h3,.src){text-align:right}
 html[dir=rtl] .search{background-position:right 10px center;padding-inline-start:30px}
 html[dir=rtl] .side .it.sel::before{left:auto;right:0}
 html[dir=rtl] .tog::after{left:3px}

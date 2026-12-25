@@ -162,7 +162,7 @@ await check('Urdu preserves a literal filename matching a translated phrase', ()
 await page.locator('#tb .tx').evaluate(el => {el.firstChild.data='Options';});
 await page.waitForTimeout(80);
 await check('Urdu mutation observer preserves updated literal filenames', () => page.locator('#tb .tx').innerText().then(t => t === 'Options'));
-await check('Urdu translates the new interface copy', () => page.locator('#viewHint').innerText().then(t => t !== 'Your files, moving in the right direction.'));
+await check('Urdu translates the new interface copy', () => page.locator('.transfer-summary').innerText().then(t => t.length > 0 && !/Nothing downloading/.test(t)));
 await page.setViewportSize({width:375,height:800});
 await check('Urdu layout fits a narrow viewport', () => page.locator('#main').evaluate(el => document.documentElement.dir==='rtl'&&el.getBoundingClientRect().right<=innerWidth));
 await page.screenshot({path:`${out}/urdu-375.png`});

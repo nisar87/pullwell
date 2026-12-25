@@ -1,12 +1,11 @@
 1|"{0}" is a program or script. Only open it if you trust the website it came from.
-2|"{0}" is moved into the folder you type (it is made if needed).
+2|Move "{0}" to this folder. It is created if it does not exist.
 3|(Edge:
 4|(decided when the download starts)
 5|(it goes into your download folder, which then opens):
 6|(main folder / {0})
-7|(none ticked = every day)
+7|(tick none for every day)
 8|(not decided yet)
-9|(or in its tools folder) to get one file.
 10|(paused)
 11|(the puzzle piece in the toolbar) and click it. It connects by itself. If it asks for a code, type this one:
 12|, click
@@ -18,7 +17,6 @@
 18|, {0} waiting
 19|A download manager for Windows. No account. It contacts only the sites you download from, GitHub to look for updates, and the developer's server to send problem reports (you can turn that off in Options).
 20|A folder you choose while adding a download always wins. Then a website's folder, then the folder for the type, then your main folder ({0}).
-21|A notification from {0}.
 22|A password is only used for this link and is not shown again.
 23|A queue is a group of downloads with its own hours. Downloads in no queue (the main queue) follow your general settings. Put a download in a queue from its Properties, or when you add it.
 24|A user name and password kept for a website, used for every download from it. They stay on this PC, protected by your Windows account.
@@ -43,7 +41,6 @@
 43|All downloads limited to
 44|All files
 45|All paused
-46|All queues
 47|All started
 48|Allow torrents
 49|Already in your list
@@ -53,26 +50,25 @@
 53|Appearance
 54|Archives
 55|Ask before a browser download starts
-56|At once
+56|Downloads at a time
 57|Automatic
 58|Best ({0}p)
 59|Big downloads in Chrome, Edge, Brave or Firefox go to {0} once the extension is connected. If {1} is not running, the browser downloads as usual.
-60|Bring up its window with Open and Open folder as soon as it finishes (also when the window is closed).
+60|It has Open and Open folder buttons, and appears even when {0} is closed to the notification area.
 61|Browser
 62|By type
 63|By website
 64|Can resume
 65|Cancel
 66|Cancel shutdown
-67|Carried by
 68|Categories
 69|Categories panel
 70|Change in Options
 71|Check
 72|Check for updates
 73|Check now
-74|Check the checksum
-75|Check the checksum…
+74|Verify checksum
+75|Verify checksum…
 76|Checking checksum…
 77|Checking the link
 78|Checking the link…
@@ -82,7 +78,6 @@
 82|Checksum OK
 83|Checksum does NOT match: do not open
 84|Choose at least one file
-85|Choose folders
 86|Choose folders…
 87|Clear
 88|Clear finished
@@ -94,7 +89,6 @@
 94|Comfortable
 95|Commands
 96|Compact
-97|Complete
 98|Connect a browser
 99|Connect a browser…
 100|Connected browsers
@@ -102,8 +96,8 @@
 102|Connection
 103|Connections
 104|Connections per download
-105|Copied links are not offered
-106|Copied links will be offered
+105|You won’t be asked about copied links
+106|You’ll be asked about copied links
 107|Copied: paste it in a new browser tab
 108|Copy
 109|Copy link
@@ -128,11 +122,10 @@
 128|Documents
 129|Does not start with Windows
 130|Done
-131|Done once, after the last download. A shutdown gives you one minute to cancel.
+131|Happens once, after the last download. You get one minute to cancel a shutdown.
 132|Download
 133|Download "{0}" again?
 134|Download again
-135|Download file info
 136|Download hours
 137|Download later
 138|Download now
@@ -148,8 +141,7 @@
 148|Downloads are waiting:
 149|Downloads at the same time
 150|Downloads from that website will ask for a login again. Nothing already downloaded is touched.
-151|Downloads from the browser are not caught while it is closed.
-152|Error
+151|While it is closed, your browser downloads files itself.
 153|Everything
 154|Everything in that list is already here
 155|Failed
@@ -159,7 +151,6 @@
 159|Files
 160|Files in this torrent
 161|Find
-162|Find links on a page
 163|Find links on a web page
 164|Find links on a web page…
 165|Find the files a web page links to
@@ -172,12 +163,8 @@
 172|Folders for types and websites…
 173|For a website that asks for a user name and password. It is used for every download from that website and its subdomains, and is never sent to another website. Passwords stay on this PC, protected by your Windows account, and are never shown again.
 174|For example a virus scanner. Use
-175|For example a virus scanner. Write the program and use
 176|For example at night. Downloads outside these hours wait.
-177|For torrents only.
 178|Forget
-179|Forgotten
-180|Found. Videos with a separate sound track are joined into one file.
 181|Found: web videos with a separate sound track are joined into one file.
 182|Fri
 183|General
@@ -185,25 +172,20 @@
 185|Go back to the previous version
 186|Go back to the previous version?
 187|Going back…
-188|Grab links
-189|Grab links from a web page…
-190|Groups of downloads with their own hours and days, for example “Night” (23:00 to 06:00) or “Weekend”. {0} queue{1}.
 191|Groups of downloads with their own hours and days, for example “Night”. {0} queue{1}.
 192|Help
-193|How many parallel connections one file uses. Some websites refuse many; {0} lowers it by itself. Recommended: 8.
+193|How many connections each file uses. If a website refuses, {0} uses fewer. Recommended: 8.
 194|If a file with that name is already there
-195|If the file exists
 196|If the new version gives trouble. You can come back to this one the same way.
 197|Images
 198|Install and restart
-199|Install updates by themselves
+199|Install updates automatically
 200|Installing the update…
 201|Installing version {0}.
 202|Installing: {0} restarts in a moment.
 203|Its downloads move to the main queue. Nothing is deleted from your disk.
 204|Its extension stops sending downloads until you connect it again.
 205|Keep both
-206|Keep both (adds a number), replace the old file, or skip the new download.
 207|Keep the PC awake while downloading
 208|Keeps some speed free for everything else.
 209|Keyboard shortcuts
@@ -221,15 +203,12 @@
 221|Link copied
 222|Links copied
 223|List saved:
-224|Load a list…
-225|Load list
-226|Load list…
+224|Load list…
 227|Login removed
 228|Login saved
 229|Looking…
 230|Main queue
 231|Manage logins…
-232|Manage queues
 233|Manage queues…
 234|Menu
 235|Menu bar (then arrows, Enter, Escape)
@@ -248,11 +227,9 @@
 248|Moved
 249|Music
 250|Name
-251|Needs attention
 252|New download
-253|New downloads go into a folder for their type (Videos, Programs …) when that is on.
+253|New downloads are saved here.
 254|New download…
-255|Newest first
 256|Next try
 257|No downloads yet
 258|No limit
@@ -262,22 +239,18 @@
 262|No queues yet.
 263|No speed limit
 264|No websites yet.
-265|No: pausing starts it again from the beginning
+265|No. If you pause, it starts over.
 266|None yet.
 267|Normal
 268|Not available for this copy of {0}.
 269|Not checked yet.
-270|Not found. Videos with a separate sound track are saved as two files. Put ffmpeg next to
 271|Not found: such videos are saved as two files. Put ffmpeg.exe next to {0} to join them.
-272|Nothing here.
 273|Nothing matches your search.
-274|Nothing remembered.
+274|None.
 275|Nothing yet.
-276|Notification when finished
 277|Notify me when a download finishes
 278|Notify when finished
-279|Offer copied links
-280|Offer links I copy
+280|Ask about links I copy
 281|Only between
 282|Only download at certain hours
 283|Only files bigger than
@@ -285,13 +258,11 @@
 285|Open Tasks, Downloads, View, Tools, Help
 286|Open a program?
 287|Open folder
-288|Open it when it has finished
 289|Open the download folder
 290|Open the file (or its progress, when not finished)
 291|Open the log folder
 292|Open when finished
-293|Opens when finished
-294|Optional
+293|Will open when finished
 295|Options
 296|Options…
 297|Other
@@ -305,7 +276,7 @@
 305|Paste a link (http, https, ftp or magnet). Several links: one per line.
 306|Paste a link first
 307|Paste a link with
-308|Paste the checksum the website gives for this file (SHA-256, SHA-1, MD5 or SHA-512). The result shows in the Description column.
+308|Paste the checksum from the website (SHA-256, SHA-1, MD5 or SHA-512). The result shows in the list.
 309|Pause
 310|Pause "{0}"?
 311|Pause all
@@ -319,12 +290,11 @@
 319|Peers
 320|Picture and sound are joined with ffmpeg.
 321|Pieces
-322|Pieces you already have go out to others while the rest comes in.
+322|Uploads the pieces you have to other people while you download.
 323|Pin the {0} icon
 324|Press Ctrl+V in the box
 325|Problem
 326|Problems are always shown.
-327|Program to run after a download
 328|Programs
 329|Progress
 330|Properties
@@ -375,36 +345,29 @@
 375|Save in
 376|Save in (leave empty for the usual folder)
 377|Save list
-378|Save list…
 379|Save login
 380|Save the extension
 381|Save the list of downloads to a file, or load one (also a text file with one link per line).
-382|Save the list of downloads to a file, or load one (from this app, or a text file with one link per line).
-383|Save the list…
-384|Save these
 385|Saved
 386|Saved as
 387|Saved logins
 388|Saving to {0}
 389|Schedule
-390|Scheduler
-391|Scheduler and queues…
+390|Queues…
 392|Search
 393|Search downloads
 394|Search downloads (Ctrl+F)
 395|Select all
-396|Send Videos to one folder, Music to another, or everything from one website into its own folder.
 397|Send Videos to one folder, or everything from one website into its own folder.
 398|Share while downloading
 399|Show
-400|Show a finished download
-401|Shows the “Download file info” box first, so a wrong click does not start a download. You can change the name and folder there.
+400|Show a window when a download finishes
+401|Shows the “New download” box first, so a wrong click does not start a download. You can change the name and folder there.
 402|Shut down when finished
 403|Shut the PC down
 404|Shut the PC down when all downloads are finished?
 405|Shutdown cancelled
 406|Size
-407|Size (largest first)
 408|Size not known
 409|Skip the download
 410|Small
@@ -416,18 +379,16 @@
 416|Sort by
 417|Sort into folders
 418|Sort into folders by type
-419|Sort: active first
-420|Sort: {0}
 421|Source code and releases:
 422|Speed
 423|Speed limit
 424|Speed limit for all downloads
-425|Speed limit for this download, in KB/s (empty = none)
+425|Speed limit for this download (KB/s)
 426|Speed limit, KB/s (optional)
 427|Speed over the last {0} seconds, peak {1}/s
 428|Start at
 429|Start download
-430|Start menu entry
+430|Show in the Start menu
 431|Start with Windows
 432|Started
 433|Starts with Windows
@@ -437,7 +398,6 @@
 437|Take over browser downloads
 438|Take over downloads from the browser
 439|Tasks
-440|Tell me when a download finishes
 441|Test builds
 442|Test builds are every change as soon as it is made; releases are the tested versions.
 443|Text size
@@ -480,7 +440,6 @@
 480|Torrent file…
 481|Torrents
 482|Torrents and magnet links
-483|Torrents work by taking turns: while a file comes in, the pieces you already have go out to others. Turn off to only download.
 484|Trackers
 485|Trying again soon
 486|Tue
@@ -498,41 +457,39 @@
 498|Uploaded
 499|Use this link
 500|User name
-501|User name (site that asks for a login)
+501|User name (if the site needs one)
 502|Using the same proxy as Windows
-503|Valid for {0}:{1}, one use only.
+503|Valid for {0}, one use only.
 504|Version
 505|Version {0} is ready.
 506|Version {0}{1}{2}
 507|Video in {0} parts, downloaded several at a time and joined into one file.
 508|Video stream · about
 509|Videos
-510|Videos, Programs, Documents and so on.
+510|Puts each download in a subfolder such as Videos or Programs.
 511|View
 512|Waiting
 513|Website
 514|Wed
-515|What happened
-516|What {0} learned about websites
+515|History
+516|Remembered website limits
 517|What's new
 518|When an update is ready and nothing is downloading, {0} installs it and restarts. Unfinished downloads continue afterwards.
 519|When everything is finished
-520|When you copy a link to a file (a program, archive, video, PDF …) anywhere, a notification asks whether to download it. Nothing is downloaded unless you click it and confirm.
+520|When you copy a link to a file, a notification asks if you want to download it. Nothing downloads until you confirm.
 521|Which versions
-522|Will not open by itself
+522|Won’t open when finished
 523|Windows does not go to sleep while a download is running (the screen can still turn off). It may sleep again when nothing is downloading.
 524|Works: github.com answered
 525|Yes
 526|You get one minute to cancel.
 527|You have the newest version.
-528|Your list
+528|Download list
 529|adds a numbered series.
 530|and choose that folder.
 531|and choose the zip (Firefox forgets it when it closes).
 532|because your downloads finished.
 533|checking…
-534|ffmpeg (joins picture and sound of web videos)
-535|for every 5th.
 536|for the file:
 537|is paused
 538|it starts
@@ -544,12 +501,10 @@
 544|of them are
 545|s are paused
 546|selected · {0}
-547|they start
 548|through this setting
 549|unzip it into a folder you keep. Open
-550|working it out
-551|working out the time left
-552|works for letters and
+550|calculating…
+551|calculating time left
 553|· last used
 554|· limit {0}/s
 555|· private torrent
@@ -572,7 +527,7 @@
 572|Finished: {0}
 573|Finished ({0})
 574|Mirrors: {0}
-575|Connections per line: {0}
+575|Connections: {0}
 576|Moved to queue "{0}"
 577|Added from {0}
 578|{0} added
@@ -598,14 +553,14 @@
 598|Delete {0} downloads?
 599|The file was not found on the website. The link may be old.
 600|The file on the website changed while it was downloading. Start it again.
-601|The website refused the download (it may need you to sign in, or the link expired). Open the page in your browser and add the link again.
+601|The website refused the download. You may need to sign in, or the link has expired. [HTTP {0}]
 602|The website is busy or limits downloads. {0} will try again.
 603|Waiting for an internet connection.
 604|Not enough free space for this file ({0}; {1} keeps 32 MB spare). Free some space or choose another folder, then press Resume.
 605|The disk is full. Free some space and press Resume.
-606|{0} cannot write to the download folder. Choose another folder in the Downloads settings.
-607|The file name or the folder path is too long for Windows. Choose a shorter folder, or rename the download in its Properties.
-608|The download folder is not there any more (a removed drive, or a deleted folder). Choose another folder in the Downloads settings, or reconnect the drive and press Resume.
+606|{0} cannot save to this folder. Choose another folder, then press Resume.
+607|The file name or folder path is too long for Windows. Choose a folder with a shorter path, or rename the download.
+608|The download folder is missing. Reconnect the drive or choose another folder, then press Resume.
 609|The website address could not be found. Check the link, or your DNS.
 610|The website refused the connection.
 611|The website did not answer in time.
@@ -614,16 +569,15 @@
 614|The download could not continue.
 615|Checksum does not match
 616|A file with this name is already in the folder, so this download was skipped.
-617|This site does not allow splitting the file, so one connection is used
-618|This site only accepts one connection address (learned earlier), so one line is used
-619|A line was left out: this site only accepts the file from one address
+617|This site allows only one connection per file.
+619|This site accepts the file from one address only.
 620|Trying another address
 621|The command after the download ran
-622|Torrents are switched off in the download settings.
+622|Torrents are turned off. Turn them on in Options, Torrents.
 623|No release found on GitHub. The project may still be private.
 624|Could not reach GitHub.
 625|Could not read the release information.
-626|The download manager is off. Turn it on in Settings.
+626|Downloads are turned off.
 627|Download finished
 628|Download needs attention
 629|Downloads continue
@@ -641,10 +595,10 @@
 641|Link (several: one per line;
 642|and
 643|the proxy needs a port, for example 10.0.0.1:8080
-644|This website does not allow resuming: when it starts again, it starts from the beginning ({0} downloaded so far).
-645|These websites do not allow resuming: when they start again, they start from the beginning ({0} downloaded so far).
-646|It is not finished: the part downloaded so far is deleted.
-647|{0} of them are not finished: the part downloaded so far is deleted.
+644|This website does not support resuming. If you pause, this download starts over and you lose {0}.
+645|These websites do not support resuming. If you pause, these downloads start over and you lose {0}.
+646|It is not finished.
+647|{0} are not finished. The parts already downloaded will be deleted.
 648|Some websites only accept one connection per file.
 649|The link stopped working? Paste a new link for the same file: what is already downloaded is kept.
 650|Separate copy
@@ -659,24 +613,17 @@
 659|Skip to downloads
 660|View options
 661|Download status
-662|Your files, moving in the right direction.
-663|A little momentum. Everything moving, right here.
-664|Pick up where you left off.
-665|All wrapped up. Your files are ready.
-666|A little help to get things moving again.
-667|A place for every kind of file.
-668|Downloads on your schedule.
+662|The part already downloaded will be deleted.
+663|1 is not finished. The part already downloaded will be deleted.
 669|Search results for
-670|Ready when you are
-671|All systems quiet
-672|No matches this time
-673|Nothing here. Yet.
-674|Good things are on the way
-675|Try a different name or clear your search to see your files.
-676|Downloads that belong here will appear automatically.
-677|Add your first link. We’ll take it from here.
+670|Nothing downloading
+672|No matches
+673|Nothing here
+675|Try another name or clear the search.
+676|Matching downloads appear here.
+677|Paste a link to start.
 678|Clear search
-679|to paste a link, or drop a file here
+679|to paste a link, or drop a link or .torrent file here
 680|Getting your downloads ready…
 681|Link
 682|Fit columns to window
@@ -694,18 +641,18 @@
 694|Keep on
 695|Turn off
 696|Send problem reports
-697|About every 6 hours, and after a crash, the program's log goes to the developer so errors can be found and fixed: what the program did and which errors it met, the version, the Windows version and a few on/off settings, with a random number that is not linked to you. It never has links, websites, file names, folders, your name or your computer's name.
+697|Sends the program's log to the developer about every 6 hours and after a crash, so errors can be found and fixed: what the program did, the errors it met, the {0} and Windows versions, the processor count, the language, a few on/off settings and a random number that is not linked to you. It never includes links, websites, file names, folders, your name or your computer's name.
 698|Last report: {0}
 699|No report sent yet.
 700|Problem reports are off.
 701|A newer browser extension is available.
-702|Browsers that got it from a store update it by themselves; for the others, save it and load it again.
+702|If you installed it from a store, it updates automatically. Otherwise, get the new version here.
 703|Get the new extension
 704|Later
 705|A newer extension is available.
 706|Extension {0}
 707|Update the browser extension
-708|Version {0} is ready. If you installed the extension from a browser store, the browser updates it by itself after the store has approved it, and you need do nothing.
+708|Version {0} is ready. If you installed the extension from a store, it updates automatically.
 709|Unzip it over the old folder (replace the files), open chrome://extensions (in Edge: edge://extensions) and click the reload arrow on the {0} extension. It stays connected. If it asks for a new permission, allow it.
 710|Load it again with about:debugging → Load Temporary Add-on, or install it from the add-ons site once it is listed.
 711|Chrome, Edge, Brave:
@@ -716,12 +663,98 @@
 716|In the store page, click the button to add it and confirm. Come back here after that.
 717|Another browser, such as Firefox, or adding it by hand
 718|From a store:
-719| nothing to do, the browser updates it by itself (to check now, open chrome://extensions and use Update). 
+719|to check now, open chrome://extensions and use Update.
 720|Open the Chrome store page
 721|Not used for a while.
 722|Add to Edge
 723|Open the Edge store page
-724|Checking…
 725|Could not check for updates. Check your internet connection and try again.
 726|A new version is ready to install.
 727|You already have the newest version.
+728|to
+729|{0} chosen
+730|Problem: {0}
+731|Problem: The website refused the download. You may need to sign in, or the link has expired. [HTTP {0}]
+732|Problem: {0} cannot save to this folder. Choose another folder, then press Resume.
+733|Problem: Not enough free space for this file ({0}; {1} keeps 32 MB spare). Free some space or choose another folder, then press Resume.
+734|The website's security certificate is not trusted, so {0} stopped. Open the link in your browser to see why.
+735|{0} download is paused and continues the next time you start {1}.
+736|{0} downloads are paused and continue the next time you start {1}.
+737|{0} starts in the notification area when you sign in, so browser downloads are caught right away.
+738|Website limits cleared
+739|Try again
+740|Add a login…
+741|Paste a new link…
+742|Paste a new link
+743|Paste a new link for the same file. What is already downloaded is kept.
+744|Change folder…
+745|Change folder
+746|Save this download in another folder. The part already downloaded moves with it.
+747|Folder changed
+748|Folder changed. The part already downloaded was not found, so the download starts over.
+749|Folder changed to {0}
+750|The part already downloaded was not found, so it starts from the beginning
+751|Link changed to {0}
+752|Moved to {0}
+753|Renamed to {0}
+754|Name set to {0}
+755|Save the queue first
+756|Download {0} file
+757|Download {0} files
+758|✓ {0} is connected.
+759|Big downloads now come to {0}.
+760|No problems
+761|Downloads that fail appear here.
+762|Paste at least one link.
+763|Too many links at once (500 at most).
+764|None of these links can be downloaded.
+765|Only http, https, ftp and magnet links work.
+766|A magnet link cannot be used here.
+767|That is not a valid link.
+768|The file is not there.
+769|The file was moved or deleted.
+770|The file is not there any more (moved or deleted).
+771|No internet connection is available right now.
+772|No internet connection found.
+773|Choose a full folder path, for example C:\Downloads
+774|Type the full path of a folder, for example D:\Setup
+775|The checksum should be letters a-f and digits only.
+776|The checksum has the wrong length (MD5, SHA-1, SHA-256 or SHA-512).
+777|Paste an MD5, SHA-1, SHA-256 or SHA-512 checksum.
+778|Only a finished download can be checked.
+779|Only a finished file can be moved.
+780|The list is full (5000 downloads): clear the finished ones first.
+781|Still pausing, try again in a second.
+782|Download not found.
+783|That queue does not exist.
+784|This download is already finished.
+785|Pause the download first, then change its link.
+786|Pause the download first, then change its folder.
+787|This download is being moved to another folder, try again in a moment.
+788|Cannot create that folder: {0}
+789|Could not make that folder: {0}
+790|{0} cannot write into that folder: {1}
+791|Could not move the file: {0}
+792|Could not move the part already downloaded: {0}
+793|Could not rename the file: {0}
+794|Folder for {0}: {1}
+795|That is not a usable file name.
+796|A torrent keeps the names inside it.
+797|There is already a file called "{0}" in that folder.
+798|The download has started; rename it when it is finished.
+799|The pattern makes more than 500 links.
+800|The pattern {0} is not valid (or makes more than 500 links).
+801|The file is empty.
+802|That is not a download list.
+803|No links found in that file.
+804|There are no downloads in that file.
+805|Too many entries in that file (2000 at most).
+806|That is not a usable .torrent file.
+807|Choose at least one file.
+808|The files of this torrent are not known yet.
+809|That is not a website address.
+810|Type the website, for example example.com.
+811|Type the user name (it cannot contain a colon).
+812|That password is not usable.
+813|Too many saved logins (500 at most).
+814|Save changes

@@ -66,6 +66,54 @@ check('a wrong checksum is flagged and shown in the list', bad && bad.verify ===
 await call({action: 'add', url: `${fx}/nothing-here/1KB`, force: true}); await sleep(2500);
 const nf = (await items()).find(v => v.url.includes('nothing-here'));
 check('a missing file says so in plain words', nf && nf.state === 'error' && /not found/i.test(nf.err), nf && nf.err);
+// the list itself says what went wrong, also when the Description column is hidden (small window) and in compact rows
+await send('Emulation.setDeviceMetricsOverride', {width: 1000, height: 700, deviceScaleFactor: 1, mobile: false}); await sleep(300);
+const noteOf = v => js(`(() => { const e = document.querySelector('tr[data-id="${v.id}"] .file-note'); return e && e.getClientRects().length ? {t: e.innerText, title: e.title} : null; })()`);
+let nn = await noteOf(nf);
+check('a failed download says why under its name', nn && /not found/i.test(nn.t) && nn.title === nf.err, JSON.stringify(nn));
+nn = await noteOf(bad);
+check('a wrong checksum is shown under the name', nn && /NOT match/.test(nn.t), JSON.stringify(nn));
+nn = await noteOf(good);
+check('and a right one too', nn && /checksum/i.test(nn.t), JSON.stringify(nn));
+await js(`document.querySelector('#densityToggle').click()`); await sleep(200);
+nn = await noteOf(nf);
+check('the reason is there in compact rows as well', nn && /not found/i.test(nn.t), JSON.stringify(nn));
+await js(`document.querySelector('#densityToggle').click()`);
+await send('Emulation.setDeviceMetricsOverride', {width: 1180, height: 760, deviceScaleFactor: 1, mobile: false}); await sleep(200);
+// the progress window of a failed download offers what helps
+const fixOf = async v => { await js(`progressBox(${JSON.stringify(v.id)})`); await sleep(300); const r = await js(`({main: document.querySelector('#pgMain').textContent, fix: [...document.querySelectorAll('#pgFix button')].map(b => b.dataset.fix).join()})`); return r; };
+let fx1 = await fixOf(nf);
+check('a missing file: Try again, or another link', fx1.main === 'Try again' && fx1.fix === 'link', JSON.stringify(fx1));
+await js(`document.querySelector('#pgFix [data-fix=link]').click()`); await sleep(200);
+await js(`document.querySelector('#ibNo').click()`); await sleep(300);
+check('leaving the link box goes back to the progress window', await js(`!!document.querySelector('#pgMain')`)); await js('dlClose()');
+await call({action: 'add', url: `${fx}/auth/30KB`, force: true}); await sleep(2500);
+const au = (await items()).find(v => v.url.includes('/auth/30KB'));
+fx1 = await fixOf(au);
+check('a refused download: another link, or a login', fx1.fix === 'link,login', JSON.stringify(fx1));
+await js(`document.querySelector('#pgFix [data-fix=login]').click()`); await sleep(500);
+check('the login box already has the website', (await js(`document.querySelector('#lgHost').value`)) === new URL(fx).hostname, await js(`document.querySelector('#lgHost').value`));
+await js(`(() => { document.querySelector('#lgUser').value = 'user'; document.querySelector('#lgPass').value = 'pass'; document.querySelector('#lgSave').click(); })()`); await sleep(900);
+check('saving it goes back to the progress window', await js(`!!document.querySelector('#pgMain')`));
+await js(`document.querySelector('#pgMain').click()`); await sleep(2500);
+check('and Try again downloads the file with the login', (await items()).find(v => v.id === au.id).state === 'done', (await items()).find(v => v.id === au.id).err);
+await js('dlClose()');
+await call({action: 'loginRemove', host: new URL(fx).hostname}).catch(() => {});
+// what is added is selected and in view, also when another group was open
+await js(`(() => { view = {k: 'errors'}; render(); })()`);
+await js(`addDialog(${JSON.stringify(fx + '/file/31KB\n' + fx + '/file/32KB')})`); await sleep(200);
+await js(`document.querySelector('#addOk').click()`); await sleep(2500);
+const newIds = (await items()).filter(v => /\/3[12]KB$/.test(v.url) && !v.url.includes('auth')).map(v => v.id).sort();
+const selNow = await js(`({view: view.k, sel: [...sel].sort(), seen: (() => { const r = document.querySelector('tr[data-id="${newIds[0]}"]'); if (!r) return false; const b = r.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; })()})`);
+check('added downloads are selected and shown', newIds.length === 2 && selNow.view === 'all' && JSON.stringify(selNow.sel) === JSON.stringify(newIds) && selNow.seen, JSON.stringify(selNow));
+// a link without https:// is understood; a bad one keeps the box and the text, and says why
+const ws1 = await js(`['www.example.com/a.zip','example.com:8080/x','files.example.com/a[1-3].zip','magnet:?xt=urn:btih:1','http://a.b/c','example.com','just words/here','C:/file.zip','name.zip'].map(withScheme)`);
+check('https:// is added only to a plain domain/path', JSON.stringify(ws1) === JSON.stringify(['https://www.example.com/a.zip','https://example.com:8080/x','https://files.example.com/a[1-3].zip','magnet:?xt=urn:btih:1','http://a.b/c','example.com','just words/here','C:/file.zip','name.zip']), JSON.stringify(ws1));
+await js(`addDialog('not a link')`); await sleep(200);
+await js(`document.querySelector('#addOk').click()`); await sleep(1500);
+const badAdd = await js(`({text: (document.querySelector('#addUrl') || {}).value, err: (document.querySelector('#addErr') || {}).textContent, shown: !!document.querySelector('#addErr') && document.querySelector('#addErr').getClientRects().length > 0})`);
+check('a bad link keeps the box, the text, and says why', badAdd.text === 'not a link' && badAdd.shown && badAdd.err.length > 5, JSON.stringify(badAdd));
+await js('dlClose()');
 // Space pauses and resumes a running download
 await call({action: 'add', url: `${fx}/slow/5MB?bps=50000`, force: true}); await sleep(1500);
 const sl = (await items()).find(v => v.url.includes('slow/5MB'));

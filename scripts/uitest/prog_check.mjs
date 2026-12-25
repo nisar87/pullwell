@@ -65,15 +65,15 @@ await sleep(1100);
 await js('document.querySelector("#pgMain").click()'); await sleep(1500);
 check('Resume continues it', /Downloading|Waiting/.test(await js('document.querySelector("#pgState").textContent')));
 await call({action: 'limit', id: (await (await fetch(url + 'api/downloads')).json()).items[0].id, limitBytes: 0});
-for (let i = 0; i < 120 && !/Complete/.test(await js('document.querySelector("#pgState").textContent')); i++) await sleep(500);
-check('when it finishes the dialog says Complete and offers Open', /Complete/.test(await js('document.querySelector("#pgState").textContent')) && (await js('document.querySelector("#pgMain").textContent')) === 'Open');
+for (let i = 0; i < 120 && !/Finished/.test(await js('document.querySelector("#pgState").textContent')); i++) await sleep(500);
+check('when it finishes the dialog says Finished and offers Open', /Finished/.test(await js('document.querySelector("#pgState").textContent')) && (await js('document.querySelector("#pgMain").textContent')) === 'Open');
 await shot('p02-complete');
 await key('Escape'); await sleep(150);
 check('Escape closes it', !(await js('!!document.querySelector("#dlDlg")')));
 
 // copied links option
 await js(`showOptions('general')`); await sleep(500);
-check('Options shows "Offer links I copy", off', await js('!!document.querySelector("#clipTog") && document.querySelector("#clipTog").getAttribute("aria-checked") !== "true" && !document.querySelector("#clipTog").checked'));
+check('Options shows "Ask about links I copy", off', await js('!!document.querySelector("#clipTog") && document.querySelector("#clipTog").getAttribute("aria-checked") !== "true" && !document.querySelector("#clipTog").checked'));
 await js('document.querySelector("#clipTog").click()'); await sleep(700);
 let st = await (await fetch(url + 'api/app')).json();
 check('switching it on is saved', st.clipboard === true);

@@ -97,6 +97,21 @@ await js(`showOptions('browser')`); await sleep(500);
 check('Options → Browser shows its version', (await js(`document.querySelector('.opt').innerText`)).includes('Extension 0.15.0'));
 await shot('options-current-en');
 
+// Connect a browser says when one has connected, and gets a new code when the old one has run out
+await js(`extConnect()`); await sleep(700);
+const code1 = await js(`document.querySelector('.pair-code code').textContent`);
+check('the code is valid for about ten minutes', /Valid for (9:|10:)/.test(await js(`document.querySelector('#extLeft').textContent`)), await js(`document.querySelector('#extLeft').textContent`));
+await fetch(url + 'ext/pair', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({code: code1, name: 'Edge'})}); await sleep(3500);
+const conn = await js(`document.querySelector('#dlDlg') ? document.querySelector('#dlDlg').innerText : ''`);
+check('the dialog says that the browser is connected', conn.includes('✓ Edge is connected.') && !(await js(`!!document.querySelector('.pair-code')`)), conn.replace(/\n/g, ' | ').slice(0, 200));
+await jsClick('#extDone'); await sleep(200); await js('dlClose()');
+await js(`window.__real2 = api; window.__codes = 0; window.api = async (p, b) => { const r = await window.__real2(p, b); if (b && b.action === 'extCode') { window.__codes++; if (window.__codes === 1) r.expires = Math.floor(Date.now()/1000) + 1; } return r; }`);
+await js(`extConnect()`); await sleep(500); const c1 = await js(`document.querySelector('.pair-code code').textContent`); await sleep(3500);
+check('an expired code is replaced by a new one, once', await js(`window.__codes`) === 2 && (await js(`document.querySelector('.pair-code code').textContent`)) !== c1 && /Valid for/.test(await js(`document.querySelector('#extLeft').textContent`)), await js(`window.__codes`));
+await js(`window.__codes = 0; dlClose()`); await js(`extConnect()`); await sleep(400); await js('dlClose()'); await sleep(3000);
+check('nothing is renewed after the dialog is closed', await js(`window.__codes`) === 1, await js(`window.__codes`));
+await js(`window.api = window.__real2`);
+
 // Options → Updates → Check now: the button shows it is working, then says what it found
 await js(`showOptions('updates')`); await sleep(500);
 const upd = (over) => js(`window.__upd = Object.assign({status:'idle', checked:true, available:false, current:APP.version, build:APP.build, auto:true}, ${JSON.stringify(over)}); window.__real = window.__real || api; window.api = async (p, b) => (p === 'update' ? (await new Promise(r => setTimeout(r, 150)), window.__upd) : window.__real(p, b)); UPD = window.__upd; showOptions('updates')`);

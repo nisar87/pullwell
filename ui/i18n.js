@@ -36,12 +36,13 @@
     const k = norm(s);
     if (!k) return null;
     const r = tx1(k);
-    if (r !== null || !k.includes(' · ')) return r;
-    // "3 peers · Queue: Night": each part on its own; and a text of several sentences: each sentence on its own
-    const join = (list, sep) => { let any = false; const parts = list.map(x => { const t = tx1(x); if (t !== null) any = true; return t === null ? x : t; }); return any ? parts.join(sep) : null; };
+    if (r !== null) return r;
+    // "3 peers · Queue: Night": each part on its own; and a text of several sentences: each sentence on its own, but only
+    // when all of them can be translated (half a warning in another language is worse than none)
+    const join = (list, sep, all) => { const t = list.map(tx1); return (all ? t.includes(null) : t.every(x => x === null)) ? null : t.map((x, i) => x === null ? list[i] : x).join(sep); };
     if (k.includes(' · ')) { const r2 = join(k.split(' · '), ' · '); if (r2 !== null) return r2; }
     const sen = k.split(/(?<=[.?!])\s+/);
-    return sen.length > 1 ? join(sen, ' ') : null;
+    return sen.length > 1 ? join(sen, ' ', true) : null;
   }
   function tx1(k) {
     const hit = dict.exact.get(k);

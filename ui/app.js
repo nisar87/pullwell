@@ -6,7 +6,7 @@
 /* ---------- small helpers (also used by downloads-more.js) ---------- */
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const bytes = b => !(b > 0) ? '0 KB' : b >= 1e12 ? (b/1e12).toFixed(2)+' TB' : b >= 1e9 ? (b/1e9).toFixed(2)+' GB' : b >= 1e6 ? (b/1e6).toFixed(1)+' MB' : Math.max(1, Math.round(b/1e3))+' KB';
+const bytes = b => !(b > 0) ? '0 KB' : b >= 2**40 ? (b/2**40).toFixed(2)+' TB' : b >= 2**30 ? (b/2**30).toFixed(2)+' GB' : b >= 2**20 ? (b/2**20).toFixed(1)+' MB' : Math.max(1, Math.round(b/1024))+' KB'; // 1 KB = 1024 bytes, like the limits, the log and Windows
 const dur = s => { if (!(s > 0) || !isFinite(s)) return ''; s = Math.ceil(s); const d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60); return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : m ? `${m}m ${s%60}s` : `${s}s`; };
 const setHTML = (el, html) => {
   if (!el || el.dataset.h === html) return;
@@ -18,9 +18,9 @@ const setHTML = (el, html) => {
     ? [...el.querySelectorAll('[data-view]')].find(b => b.dataset.view === focusView) : null;
   if (next) next.focus({preventScroll:true});
 };
-const labelOf = name => name;
 let toastT;
-function toast(msg, bad){ const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (bad ? ' bad' : ''); clearTimeout(toastT); toastT = setTimeout(() => t.className = 'toast', 2800); }
+// line: keep it to one line (a long file name); errors stay longer and are read out at once
+function toast(msg, bad, line){ const t = $('#toast'); t.setAttribute('role', bad ? 'alert' : 'status'); t.setAttribute('aria-live', bad ? 'assertive' : 'polite'); t.innerHTML = `<span>${esc(msg)}</span>`; t.className = 'toast show' + (bad ? ' bad' : '') + (line ? ' line' : ''); clearTimeout(toastT); toastT = setTimeout(() => t.className = 'toast', bad ? 7000 : 2800); }
 async function api(path, body){
   const r = await fetch('/api/' + path, body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json', [APP.header]:'1'}, body: JSON.stringify(body)});
   const j = await r.json().catch(() => ({}));
@@ -87,7 +87,7 @@ async function loadDL(){
   try { const d = await api('downloads'); d.items = d.items || []; d.config = d.config || {}; d.config.queues = d.config.queues || []; d.config.window = d.config.window || {from:'22:00', to:'07:00'}; DL = d; loadErrors = 0; if ($('#banner').dataset.down) { delete $('#banner').dataset.down; setHTML($('#banner'), ''); } }
   catch(e){ loadErrors++; if (UPD && UPD.status === 'installing' && loadErrors < 60) return; if (loadErrors === 3) { $('#banner').dataset.down = '1'; } if (loadErrors >= 3) { setHTML($('#banner'), `<div class="bn bad">${esc(APP.name)} is not answering. If you closed it from the notification area, start it again.</div>`); ProgressWindow.connection(false); } return; }
   finally { loading = false; }
-  for (const v of DL.items) { if (!ProgressWindow.id && prevState[v.id] && prevState[v.id] !== 'done' && v.state === 'done' && !document.hidden) toast('Finished: ' + v.name); prevState[v.id] = v.state; }
+  for (const v of DL.items) { if (!ProgressWindow.id && prevState[v.id] && prevState[v.id] !== 'done' && v.state === 'done' && !document.hidden) toast('Finished: ' + v.name, false, true); prevState[v.id] = v.state; }
   speedHist.push(DL.speed || 0); if (speedHist.length > 60) speedHist.shift();
   // the speed of each running download over the last two minutes, for its progress window; bounded per item and
   // dropped as soon as the download is no longer running
@@ -129,14 +129,12 @@ async function dlAct(body, okMsg){
   try { const r = await api('downloads', body); await loadDL(); if (okMsg) toast(okMsg); afterChange(); return r || {}; }
   catch(e){ toast(e.message || 'That did not work', true); return null; }
 }
-const paintDL = () => render(); // downloads-more.js calls this name
 
 /* ---------- what each row says ---------- */
 // what the small coloured icon says: the file type (MP4, ZIP ...), or a short word for torrents and streams
 const extOf = v => { if (v.kind === 'torrent') return 'TOR'; const m = /\.([a-z0-9]{1,4})$/i.exec(v.name || ''); return m ? m[1].toUpperCase() : (v.category || 'Other').slice(0, 3).toUpperCase(); };
 const pctOf = v => v.state === 'done' ? 100 : v.size > 0 ? Math.min(100, v.done / v.size * 100) : 0;
-const dlStateText = v => v.state === 'downloading' ? 'Downloading' : v.state === 'queued' ? (v.retryAt > Date.now()/1000 ? 'Trying again soon' : 'Waiting') : v.state === 'paused' ? 'Paused' : v.state === 'done' ? 'Complete' : 'Error';
-function dlLineShare(v){ const tot = {}; Object.entries(v.bytes || {}).forEach(([k,b]) => tot[k] = (tot[k]||0) + b); const sum = Object.values(tot).reduce((a,b) => a+b, 0); return {tot, sum}; }
+const dlStateText = v => v.state === 'downloading' ? 'Downloading' : v.state === 'queued' ? (v.retryAt > Date.now()/1000 ? 'Trying again soon' : 'Waiting') : v.state === 'paused' ? 'Paused' : v.state === 'done' ? 'Finished' : 'Failed';
 const leftOf = v => v.state === 'downloading' && v.size > 0 && v.speed > 0 ? (v.size - v.done) / v.speed : 0;
 function infoOf(v){
   if (v.state === 'error') return `<span class="bad">${esc(v.err || 'Something went wrong')}</span>`;
@@ -150,6 +148,14 @@ function infoOf(v){
   if (v.queue) out.push(`${esc(I18N.t('Queue'))}: <span data-nt dir="auto">${esc(dlQueueName(v.queue))}</span>`);
   if (v.limit > 0 && v.state !== 'done') out.push('Limit ' + bytes(v.limit) + '/s');
   return out.join(' · ');
+}
+// The small line under the name: the website, or why the download failed and what the checksum said. The Description
+// column says the same, but it is hidden in most window sizes.
+function sourceLine(v){
+  const said = v.state === 'error' || v.verify === 'bad' || (v.state === 'done' && v.verify);
+  if (!said) return `<small class="file-source" data-nt dir="auto">${esc(siteOf(v) || v.category || '')}</small>`;
+  const full = v.state === 'error' ? v.err || 'Something went wrong' : '';
+  return `<small class="file-source file-note"${full ? ` title="${esc(full)}"` : ''}>${infoOf(v)}</small>`;
 }
 // flowParts folds the engine's part map (each entry 0..100, equal shares of the file) into at most n cells, so a
 // download in 64 parts still reads as a line of parts and not as a hatch.
@@ -165,7 +171,7 @@ function statusCell(v){
   const p = pctOf(v), queued = v.state === 'queued';
   const cls = v.state === 'done' ? 'done' : v.state === 'paused' ? 'paused' : v.state === 'error' ? 'err' : queued ? 'wait' : '';
   let txt, tcls = '';
-  if (v.state === 'done') { txt = 'Done'; tcls = 'done'; }
+  if (v.state === 'done') { txt = 'Finished'; tcls = 'done'; }
   else if (v.state === 'error') { txt = 'Failed'; tcls = 'err'; }
   else if (queued && !(v.done > 0)) { txt = v.retryAt > Date.now()/1000 ? 'Retry soon' : 'Waiting'; tcls = v.retryAt > Date.now()/1000 ? 'retry' : 'wait'; }
   else if (v.state === 'paused') txt = 'Paused' + (v.size > 0 ? ' ' + Math.floor(p) + '%' : '');
@@ -179,7 +185,7 @@ const when = t => { if (!t) return ''; const d = new Date(t*1000), now = new Dat
 
 /* ---------- columns ---------- */
 const COLS = [
-  {k:'name', t:'File name', w:0, sort: v => (v.name || v.url).toLowerCase(), cell: v => `<td class="nm" title="${esc((v.name || '') + '\n' + v.url)}">${UI.fileBadge(v)}<span class="file-copy"><span class="tx" data-nt dir="auto">${esc(v.name || v.url)}</span><small class="file-source" data-nt dir="auto">${esc(siteOf(v) || v.category || '')}</small></span></td>`},
+  {k:'name', t:'File name', w:0, sort: v => (v.name || v.url).toLowerCase(), cell: v => `<td class="nm" title="${esc((v.name || '') + '\n' + v.url)}">${UI.fileBadge(v)}<span class="file-copy"><span class="tx" data-nt dir="auto">${esc(v.name || v.url)}</span>${sourceLine(v)}</span></td>`},
   {k:'size', t:'Size', w:100, r:1, sort: v => v.size || 0, cell: v => `<td class="r">${v.size > 0 ? bytes(v.size) : v.state === 'done' ? bytes(v.done) : '<span class="mute">?</span>'}</td>`},
   {k:'status', t:'Progress', w:215, sort: v => ({downloading:0, queued:1, paused:2, error:3, done:4})[v.state] * 1000 - pctOf(v), cell: v => `<td>${statusCell(v)}</td>`},
   {k:'speed', t:'Speed', w:100, r:1, sort: v => v.state === 'downloading' ? v.speed || 0 : -1, cell: v => `<td class="r sp">${v.state === 'downloading' ? bytes(v.speed) + '/s' : ''}</td>`},
@@ -247,7 +253,7 @@ function renderSide(){
   const queues = [{id:'', name:'Main queue'}].concat(DL.config.queues || []).map(qq => row({k:'queue', v:qq.id}, 'queue', qq.name + (qq.paused ? ' (paused)' : ''), n(v => (v.queue || '') === qq.id && v.state !== 'done'), true)).join('');
   const active = n(v => v.state === 'downloading');
   setHTML($('#side'), `<div class="h">Library</div>${row({k:'all'}, 'all', 'All downloads', it.length)}${row({k:'active'}, 'flow', 'Downloading', active).replace('<small>', active ? '<i class="live" aria-hidden="true"></i><small>' : '<small>')}
-    ${row({k:'unfinished'}, 'todo', 'Unfinished', n(v => v.state !== 'done'))}${row({k:'finished'}, 'done', 'Finished', n(v => v.state === 'done'))}${row({k:'errors'}, 'warn', 'Needs attention', n(v => v.state === 'error'))}
+    ${row({k:'unfinished'}, 'todo', 'Unfinished', n(v => v.state !== 'done'))}${row({k:'finished'}, 'done', 'Finished', n(v => v.state === 'done'))}${row({k:'errors'}, 'warn', 'Failed', n(v => v.state === 'error'))}
     <div class="h">File types</div>${cats}
     <div class="h">Queues</div>${queues}<div class="side-bottom"><button class="browser-connect" id="sideConnect">${UI.icon('browser')}<span>Connect a browser…</span></button></div>`);
 }
@@ -328,7 +334,7 @@ function renderBanner(){
   if (DL.powerAt && (Date.now()/1000 - DL.powerAt) < 70) h += `<div class="bn bad"><b>The PC shuts down in less than a minute</b> because your downloads finished.<span style="flex:1"></span><button class="btn" data-act="cancelPower">Cancel shutdown</button></div>`;
   if (APPCFG && APPCFG.diag && !APPCFG.diag.noticed && !ProgressWindow.id) h += `<div class="bn warn" id="diagBn"><span><b>${esc('Problem reports are on.')}</b> ${esc("The program's log goes to the developer so errors can be fixed. It has no links, website names, file names, folders or your name. You can change this in Options, Advanced.")}</span><span style="flex:1"></span><button class="btn" data-act="diagOff">${esc('Turn off')}</button><button class="btn pri" data-act="diagOk">${esc('Keep on')}</button></div>`;
   else if (!APPCFG && !renderBanner.cfg && !ProgressWindow.id) { renderBanner.cfg = true; loadAppCfg().then(renderBanner); }
-  if (DL.ext && DL.ext.extOutdated && store.get('extBn', '') !== DL.ext.extCurrent) h += `<div class="bn warn" id="extBn"><span><b>A newer browser extension is available.</b> Browsers that got it from a store update it by themselves; for the others, save it and load it again.</span><span style="flex:1"></span><button class="btn" data-act="extUpdate">Get the new extension</button><button class="btn" data-act="extLater">Later</button></div>`;
+  if (DL.ext && DL.ext.extOutdated && store.get('extBn', '') !== DL.ext.extCurrent) h += `<div class="bn warn" id="extBn"><span><b>A newer browser extension is available.</b> If you installed it from a store, it updates automatically. Otherwise, get the new version here.</span><span style="flex:1"></span><button class="btn" data-act="extUpdate">Get the new extension</button><button class="btn" data-act="extLater">Later</button></div>`;
   if (DL.hold) h += `<div class="bn warn"><b>Downloads are waiting:</b> ${esc(DL.hold.replace(/^Waiting: /, ''))}</div>`;
   setHTML($('#banner'), h);
 }
@@ -373,7 +379,7 @@ async function doStop(){
 async function confirmNoResume(list){
   const lose = list.filter(v => v.state === 'downloading' && v.noResume && v.done > 0);
   if (!lose.length) return true;
-  const r = await askBox({title: lose.length === 1 ? `Pause "${lose[0].name}"?` : `Pause ${lose.length} downloads?`, text: lose.length === 1 ? `This website does not allow resuming: when it starts again, it starts from the beginning (${bytes(lose.reduce((a, v) => a + v.done, 0))} downloaded so far).` : `These websites do not allow resuming: when they start again, they start from the beginning (${bytes(lose.reduce((a, v) => a + v.done, 0))} downloaded so far).`, ok: 'Pause anyway', danger: true});
+  const r = await askBox({title: lose.length === 1 ? `Pause "${lose[0].name}"?` : `Pause ${lose.length} downloads?`, text: lose.length === 1 ? `This website does not support resuming. If you pause, this download starts over and you lose ${bytes(lose[0].done)}.` : `These websites do not support resuming. If you pause, these downloads start over and you lose ${bytes(lose.reduce((a, v) => a + v.done, 0))}.`, ok: 'Pause anyway', danger: true});
   return r.ok;
 }
 async function doDelete(withFiles){
@@ -381,7 +387,8 @@ async function doDelete(withFiles){
   const unfinished = s.filter(v => v.state !== 'done' && v.state !== 'error' && v.done > 0).length;
   const fin = s.filter(v => v.state === 'done').length;
   const what = s.length === 1 ? `"${s[0].name || s[0].url}"` : `${s.length} downloads`;
-  const r = await askBox({title: 'Delete ' + what + '?', text: (unfinished ? `${unfinished === 1 && s.length === 1 ? 'It is' : unfinished + ' of them are'} not finished: the part downloaded so far is deleted. ` : '') + 'The download is removed from the list.',
+  const r = await askBox({title: 'Delete ' + what + '?', text: s.length === 1 ? (unfinished ? 'It is not finished. The part already downloaded will be deleted. ' : '') + 'The download is removed from the list.'
+      : !unfinished ? '' : unfinished === 1 ? '1 is not finished. The part already downloaded will be deleted.' : `${unfinished} are not finished. The parts already downloaded will be deleted.`,
     check: fin ? (fin === 1 && s.length === 1 ? 'Also delete the file from the disk' : `Also delete the ${fin} finished file${fin === 1 ? '' : 's'} from the disk`) : '', checked: !!withFiles, ok:'Delete', danger:true});
   if (!r.ok) return;
   await eachSel('remove', {deleteFiles: !!r.checked}, r.checked ? 'Deleted with files' : 'Removed from list');
@@ -446,6 +453,7 @@ function rowMenu(x, y){
     {t:'Open folder', off: !(one && one.path), do: () => openItem(one, true)},
     '-',
     {t:'Resume', off: !any(v => v.state === 'paused' || v.state === 'error'), do: doResume},
+    ...fixesOf(one).filter(f => f.k !== 'folder').map(f => ({t: f.t, do: () => f.run(one)})),
     {t:'Pause', off: !any(v => v.state === 'downloading' || v.state === 'queued'), do: doStop},
     '-',
     {t:'Move to top', off: !movable, do: () => eachSel('move', {move:'top'})},
@@ -457,10 +465,10 @@ function rowMenu(x, y){
     {t:'Copy link', do: () => copyText(s.map(v => v.url).join('\n'), s.length > 1 ? 'Links copied' : 'Link copied')},
     {t:'Progress', off: !(one && one.state !== 'done'), do: () => progressBox(one.id)},
     {t:'Open in separate window', off: !one, do: () => ProgressWindow.open(one.id)},
-    {t:'Open when finished', chk: !!(one && one.openDone), off: !(one && one.state !== 'done' && one.kind !== 'torrent'), do: () => dlAct({action:'openWhenDone', id: one.id, openWhenDone: !one.openDone}, one.openDone ? 'Will not open by itself' : 'Opens when finished')},
+    {t:'Open when finished', chk: !!(one && one.openDone), off: !(one && one.state !== 'done' && one.kind !== 'torrent'), do: () => dlAct({action:'openWhenDone', id: one.id, openWhenDone: !one.openDone}, one.openDone ? 'Won’t open when finished' : 'Will open when finished')},
     {t:'Rename…', k:'F2', off: !canRename(one), do: () => renameBox(one)},
-    {t:'Move to another folder…', off: !(one && one.state === 'done' && one.path && one.kind !== 'torrent'), do: () => moveBox(one)},
-    {t:'Check the checksum…', off: !(one && one.state === 'done' && one.path), do: () => checksumBox(one)},
+    folderEntry(one),
+    {t:'Verify checksum…', off: !(one && one.state === 'done' && one.path), do: () => checksumBox(one)},
     {t:'Properties', k:'Alt+Enter', off: !one, do: () => dlProps(one.id)},
     '-',
     {t:'Delete', k:'Del', do: () => doDelete(false)},
@@ -495,25 +503,49 @@ function renameBox(v){
 }
 
 // a small dialog with one text box (move, checksum)
-function inputBox({title, text, value = '', placeholder = '', ok, run}){
+// done: what happens after it (closing, when nothing is given)
+function inputBox({title, text, value = '', placeholder = '', ok, run, done = dlClose}){
   dlDialog(`<div class="card" role="dialog" aria-modal="true" aria-label="${esc(title)}" style="max-width:520px"><h3>${esc(title)}</h3>
     <div class="hint2" style="margin:4px 0 8px">${esc(text)}</div>
     <input class="inp" id="ibVal" style="width:100%" spellcheck="false" value="${esc(value)}" placeholder="${esc(placeholder)}">
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn" id="ibNo">Cancel</button><button class="btn pri" id="ibYes">${esc(ok)}</button></div></div>`);
   const inp = $('#ibVal'); inp.focus(); inp.select();
-  $('#ibNo').onclick = dlClose;
-  const go = async () => { const v = inp.value.trim(); if (!v) return; const r = await run(v); if (r !== null) dlClose(); };
+  $('#ibNo').onclick = () => done();
+  const go = async () => { const v = inp.value.trim(); if (!v) return; const r = await run(v); if (r !== null) done(); };
   $('#ibYes').onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); go(); } };
 }
 const dirOf = p => p.replace(/[\\/][^\\/]*$/, '');
 function moveBox(v){
-  inputBox({title: 'Move to another folder', text: `"${v.name}" is moved into the folder you type (it is made if needed).`, value: dirOf(v.path), ok: 'Move',
+  inputBox({title: 'Move to another folder', text: `Move "${v.name}" to this folder. It is created if it does not exist.`, value: dirOf(v.path), ok: 'Move',
     run: d => dlAct({action:'moveTo', id: v.id, dir: d}, 'Moved')});
 }
 function checksumBox(v){
-  inputBox({title: 'Check the checksum', text: 'Paste the checksum the website gives for this file (SHA-256, SHA-1, MD5 or SHA-512). The result shows in the Description column.', placeholder: 'e.g. 3a7bd3e2360a3d…', ok: 'Check',
+  inputBox({title: 'Verify checksum', text: 'Paste the checksum from the website (SHA-256, SHA-1, MD5 or SHA-512). The result shows in the list.', placeholder: 'e.g. 3a7bd3e2360a3d…', ok: 'Check',
     run: h => dlAct({action:'checkFile', id: v.id, hash: h}, 'Checking…')});
 }
+
+/* ---------- repairing a failed download ---------- */
+// What can help, as the program sees it (v.fix): another link, a login for the website, another folder. The same
+// entries are in the progress sheet and in the menus.
+function fixesOf(v){
+  if (!v || v.state !== 'error') return [];
+  const web = /^(https?|ftp):/i.test(v.url || ''), out = [];
+  if ((v.fix === 'login' || v.fix === 'link') && web) out.push({k: 'link', t: 'Paste a new link…', run: relinkBox});
+  if (v.fix === 'login' && web && v.kind !== 'torrent') out.push({k: 'login', t: 'Add a login…', run: (x, done) => dlLogins({host: siteOf(x), done})});
+  if (v.fix === 'folder') out.push({k: 'folder', t: 'Change folder…', run: folderBox});
+  return out;
+}
+function relinkBox(v, done){
+  inputBox({title: 'Paste a new link', text: 'Paste a new link for the same file. What is already downloaded is kept.', placeholder: 'https://…', ok: 'Use this link', done,
+    run: u => dlAct({action:'relink', id: v.id, url: u}, 'Link changed')});
+}
+// the folder of a download that is not finished; the part already downloaded moves along
+function folderBox(v, done){
+  inputBox({title: 'Change folder', text: 'Save this download in another folder. The part already downloaded moves with it.', value: v.path ? dirOf(v.path) : v.dir || DL.config.dir, ok: 'Change folder', done,
+    run: async d => { const r = await dlAct({action:'setDir', id: v.id, dir: d}); if (r) toast(r.restarts ? 'Folder changed. The part already downloaded was not found, so the download starts over.' : 'Folder changed'); return r; }});
+}
+const folderEntry = v => v && v.state !== 'done' ? {t:'Change folder…', off: v.state === 'downloading', do: () => folderBox(v)}
+  : {t:'Move to another folder…', off: !(v && v.path && v.kind !== 'torrent'), do: () => moveBox(v)};
 
 /* ---------- live progress of one download ---------- */
 // Opened by double-click or Enter on an unfinished download. It is redrawn after every refresh of the list, so it
@@ -526,14 +558,14 @@ function progressMarkup(standalone = false){
     <div class="flow"><div class="pgbar" role="progressbar" aria-label="Download progress" aria-valuemin="0" aria-valuemax="100" id="pgBar"><i id="pgFill"></i></div><div id="pgSeg"></div><div id="pgSpark"></div></div>
     <div class="pggrid" id="pgGrid"></div>
     <div id="pgLog" class="pglog" role="region" aria-label="Recent events"></div>
-    <div class="pfoot"><button class="btn" id="pgProps">Properties</button><span class="sp"></span><button class="btn" id="pgFolder">Open folder</button><button class="btn" id="pgMain"></button><button class="btn pri" id="pgClose">Close</button></div></div>`;
+    <div class="pfoot"><button class="btn" id="pgProps">Properties</button><span class="sp"></span><span id="pgFix"></span><button class="btn" id="pgFolder">Open folder</button><button class="btn" id="pgMain"></button><button class="btn pri" id="pgClose">Close</button></div></div>`;
 }
 function progressBox(id){
   if (!DL.items.some(v => v.id === id)) return;
   dlDialog(progressMarkup());
   bindProgress(id, false);
   paintProgress();
-  $('#pgClose').focus();
+  ($('#pgMain').classList.contains('pri') ? $('#pgMain') : $('#pgClose')).focus();
 }
 function bindProgress(id, standalone){
   progId = id;
@@ -541,6 +573,10 @@ function bindProgress(id, standalone){
   if ($('#pgPopOut')) $('#pgPopOut').onclick = () => { if (ProgressWindow.open(id)) dlClose(); };
   $('#pgProps').onclick = () => { const i = progId; if (!standalone) dlClose(); dlProps(i); };
   $('#pgFolder').onclick = () => { const v = DL.items.find(x => x.id === progId); if (v) openItem(v, true); };
+  $('#pgFix').onclick = e => {
+    const b = e.target.closest('button'), v = DL.items.find(x => x.id === progId); if (!b || !v) return;
+    const f = fixesOf(v).find(x => x.k === b.dataset.fix); if (f) f.run(v, standalone ? dlClose : () => { dlClose(); progressBox(v.id); });
+  };
   $('#pgMain').onclick = async () => {
     const v = DL.items.find(x => x.id === progId); if (!v) return;
     if (Date.now() - (+$('#pgMain').dataset.changed || 0) < 900) return; // the button just changed under the pointer (e.g. Pause became Open)
@@ -561,7 +597,7 @@ function paintProgress(){
     const actions = ['pgMain','pgFolder','pgProps'].map(key => $('#' + key));
     const hadFocus = dialogWasOpen || actions.includes(document.activeElement);
     actions.forEach(button => { button.disabled = true; button.hidden = true; });
-    ['pgUrl','pgType','pgBig','pgState','pgRate','pgSeg','pgSpark','pgGrid','pgLog'].forEach(key => setHTML($('#' + key), ''));
+    ['pgUrl','pgType','pgBig','pgState','pgRate','pgSeg','pgSpark','pgGrid','pgLog','pgFix'].forEach(key => setHTML($('#' + key), ''));
     $('#pgFill').style.width = '0%'; $('#pgBar').removeAttribute('aria-valuenow');
     if (hadFocus) $('#pgClose').focus({preventScroll:true});
     return;
@@ -569,13 +605,13 @@ function paintProgress(){
   ['pgMain','pgFolder','pgProps'].forEach(key => $('#' + key).hidden = false);
   $('#pgMain').disabled = false; $('#pgProps').disabled = false;
   const pct = pctOf(v), conns = (v.lineStats || []).reduce((a, l) => a + (l.workers || 0), 0);
-  const word = v.state === 'done' ? 'Complete' : v.state === 'error' ? 'Failed' : dlStateText(v);
+  const word = dlStateText(v);
   $('#pgTitle').textContent = v.name || 'Download';
   $('#pgUrl').textContent = v.url;
   const ty = $('#pgType'); ty.className = 'fi ' + (v.category || 'Other'); ty.textContent = extOf(v);
   setHTML($('#pgBig'), v.state === 'done' ? '100<small>%</small>' : v.size > 0 ? Math.floor(pct) + '<small>%</small>' : esc(bytes(v.done || 0)));
   const st = $('#pgState'); st.textContent = word; st.className = 'state ' + ({downloading:'run', done:'done', error:'err', paused:'paused', queued:'wait'}[v.state] || '');
-  setHTML($('#pgRate'), v.state === 'downloading' ? `<b>${esc(bytes(v.speed || 0))}/s</b>${esc(dur(leftOf(v)) ? dur(leftOf(v)) + ' left' : 'working out the time left')}`
+  setHTML($('#pgRate'), v.state === 'downloading' ? `<b>${esc(bytes(v.speed || 0))}/s</b>${esc(dur(leftOf(v)) ? dur(leftOf(v)) + ' left' : 'calculating time left')}`
     : v.state === 'done' ? `<b>${esc(bytes(v.size || v.done || 0))}</b>saved` : '');
   const h = itemHist.get(v.id) || [];
   setHTML($('#pgSpark'), h.length >= 3 && v.state === 'downloading' ? (() => { const mx = Math.max(...h, 1), w = 300, ht = 34, n = h.length;
@@ -592,16 +628,18 @@ function paintProgress(){
     ['File size', v.size > 0 ? bytes(v.size) : 'not known yet'],
     ['Downloaded', bytes(v.done || 0) + (v.size > 0 ? ` (${pct.toFixed(1)}%)` : '')],
     ['Speed', v.state === 'downloading' ? bytes(v.speed || 0) + '/s' + (v.limit ? ' (limit ' + bytes(v.limit) + '/s)' : '') : '–'],
-    ['Time left', v.state === 'downloading' ? (dur(leftOf(v)) || 'working it out') : '–'],
+    ['Time left', v.state === 'downloading' ? (dur(leftOf(v)) || 'calculating…') : '–'],
     ['Connections', v.state === 'downloading' ? String(conns || 1) : '–'],
-    ['Can resume', v.state === 'done' ? '–' : v.noResume ? 'No: pausing starts it again from the beginning' : v.state === 'downloading' ? 'Yes' : '–'],
+    ['Can resume', v.state === 'done' ? '–' : v.noResume ? 'No. If you pause, it starts over.' : v.state === 'downloading' ? 'Yes' : '–'],
     ['Saved as', v.path || '(decided when the download starts)'],
   ];
-  setHTML($('#pgGrid'), rows.filter(Boolean).map(([k, t]) => `<div class="${k === 'Saved as' || k === 'Problem' ? 'wide' : ''}"><span class="k">${k}</span><span class="v ${k === 'Problem' ? 'bad' : k === 'Can resume' && v.noResume && v.state !== 'done' ? 'warnv' : ''}" title="${esc(t)}">${esc(t)}</span></div>`).join(''));
+  setHTML($('#pgGrid'), rows.filter(Boolean).map(([k, t]) => `<div class="${k === 'Saved as' || k === 'Problem' || (k === 'Can resume' && v.noResume && v.state !== 'done') ? 'wide' : ''}"><span class="k">${k}</span><span class="v ${k === 'Problem' ? 'bad' : k === 'Can resume' && v.noResume && v.state !== 'done' ? 'warnv' : ''}" title="${esc(t)}">${esc(t)}</span></div>`).join(''));
   setHTML($('#pgLog'), (v.log || []).slice(-4).reverse().map(l => `<div><span>${new Date(l.t*1000).toLocaleTimeString(I18N.locale)}</span>${esc(l.s)}</div>`).join(''));
-  const m = $('#pgMain'), label = v.state === 'done' ? 'Open' : v.state === 'downloading' || v.state === 'queued' ? 'Pause' : 'Resume';
+  const m = $('#pgMain'), label = v.state === 'done' ? 'Open' : v.state === 'downloading' || v.state === 'queued' ? 'Pause' : v.state === 'error' ? 'Try again' : 'Resume';
+  setHTML($('#pgFix'), fixesOf(v).map(f => `<button class="btn" data-fix="${f.k}">${f.t}</button>`).join(''));
+  m.classList.toggle('pri', v.state === 'error'); $('#pgClose').classList.toggle('pri', v.state !== 'error');
   if (m.textContent !== label) { if (m.textContent) m.dataset.changed = Date.now(); m.textContent = label; }
-  $('#pgFolder').disabled = !v.path;
+  $('#pgFolder').disabled = !v.path; $('#pgFolder').hidden = !v.path && v.state === 'error'; // room for the buttons that help
 }
 
 /* ---------- menu bar ---------- */
@@ -646,7 +684,7 @@ async function command(c){
 async function openFolder(which){ try { await api('app', {open: which}); } catch(e){ toast(e.message, true); } }
 async function quitApp(){
   const n = busy();
-  const r = await askBox({title:`Quit ${APP.name}?`, text: (n ? `${n} download${n === 1 ? ' is paused' : 's are paused'} and continue${n === 1 ? 's' : ''} the next time you start ${APP.name}. ` : '') + 'Downloads from the browser are not caught while it is closed.', ok:'Quit'});
+  const r = await askBox({title:`Quit ${APP.name}?`, text: (n ? `${n} download${n === 1 ? ' is paused' : 's are paused'} and continue${n === 1 ? 's' : ''} the next time you start ${APP.name}. ` : '') + 'While it is closed, your browser downloads files itself.', ok:'Quit'});
   if (!r.ok) return;
   try { await api('app', {quit: true}); } catch(e){ return toast(e.message, true); }
   document.body.innerHTML = `<div class="empty" style="padding-top:20vh">${esc(APP.name)} has been closed. You can close this window.</div>`;
@@ -691,10 +729,10 @@ const BAR_MENUS = {
     {t:'Add with options…', do: () => dlOptions()},
     {t:'Add a torrent file…', do: pickTorrent},
     '-',
-    {t:'Grab links from a web page…', do: () => dlGrab()},
+    {t:'Find links on a web page…', do: () => dlGrab()},
     '-',
-    {t:'Load a list…', do: () => dlImport()},
-    {t:'Save the list…', off: !DL.items.length, do: () => dlExport()},
+    {t:'Load list…', do: () => dlImport()},
+    {t:'Save list', off: !DL.items.length, do: () => dlExport()},
     '-',
     {t:'Quit ' + APP.name, do: quitApp},
   ],
@@ -707,6 +745,7 @@ const BAR_MENUS = {
       {t:'Open folder', off: !(one && one.path), do: () => openItem(one, true)},
       '-',
       {t:'Resume', k:'Space', off: !any(v => v.state === 'paused' || v.state === 'error'), do: doResume},
+      ...fixesOf(one).filter(f => f.k !== 'folder').map(f => ({t: f.t, do: () => f.run(one)})),
       {t:'Pause', k:'Space', off: !any(v => v.state === 'downloading' || v.state === 'queued'), do: doStop},
       {t:'Download again', off: !any(canRedo), do: redownload},
       '-',
@@ -719,8 +758,8 @@ const BAR_MENUS = {
       {t:'Progress', off: !(one && one.state !== 'done'), do: () => progressBox(one.id)},
       {t:'Open in separate window', off: !one, do: () => ProgressWindow.open(one.id)},
       {t:'Rename…', k:'F2', off: !canRename(one), do: () => renameBox(one)},
-      {t:'Move to another folder…', off: !(one && one.state === 'done' && one.path && one.kind !== 'torrent'), do: () => moveBox(one)},
-      {t:'Check the checksum…', off: !(one && one.state === 'done' && one.path), do: () => checksumBox(one)},
+      folderEntry(one),
+      {t:'Verify checksum…', off: !(one && one.state === 'done' && one.path), do: () => checksumBox(one)},
       {t:'Properties', k:'Alt+Enter', off: !one, do: () => dlProps(one.id)},
       '-',
       {t:'Select all', k:'Ctrl+A', off: !visible.length, do: () => { visible.forEach(id => sel.add(id)); render(); }},
@@ -738,7 +777,7 @@ const BAR_MENUS = {
     {t:'Columns', sub: COLS.filter(c => c.k !== 'name').map(c => ({t: c.t, chk: !hideCols.includes(c.k), do: () => { if (uiPrefs.fitColumns) setUiPref('fitColumns'); hideCols = hideCols.includes(c.k) ? hideCols.filter(x => x !== c.k) : hideCols.concat(c.k); store.set('hideCols', hideCols); render(); }}))
       .concat(['-', {t:'Reset widths', do: () => { widths = {}; store.set('widths', widths); headKey = ''; render(); }}])},
     {t:'Sort by', sub: [{k:'order', t:'Queue order'}].concat(COLS).map(c => ({t: c.t, chk: sortBy.c === c.k, do: () => { sortBy = {c: c.k, d: sortBy.c === c.k ? -sortBy.d : 1}; store.set('sort', sortBy); render(); }}))},
-    {t:'Show', sub: [[{k:'all'},'All downloads'],[{k:'unfinished'},'Unfinished'],[{k:'finished'},'Finished'],[{k:'errors'},'Needs attention']].map(([vw, t]) => ({t, chk: view.k === vw.k, do: () => { view = vw; store.set('view', view); sel.clear(); cur = null; render(); }}))},
+    {t:'Show', sub: [[{k:'all'},'All downloads'],[{k:'unfinished'},'Unfinished'],[{k:'finished'},'Finished'],[{k:'errors'},'Failed']].map(([vw, t]) => ({t, chk: view.k === vw.k, do: () => { view = vw; store.set('view', view); sel.clear(); cur = null; render(); }}))},
     {t:'Row spacing', sub: [['Comfortable', false], ['Compact', true]].map(([t, d]) => ({t, chk: !!uiPrefs.dense === d, do: () => { if (!!uiPrefs.dense !== d) setUiPref('dense'); }}))},
     {t:'Text size', sub: ZOOMS.map(([z, t]) => ({t, chk: store.get('zoom', 1) === z, do: () => { store.set('zoom', z); applyZoom(); }}))},
     {t:'Theme', sub: [['auto','Same as Windows'],['light','Light'],['dark','Dark']].map(([k, t]) => ({t, chk: store.get('theme', 'auto') === k, do: () => { store.set('theme', k); applyTheme(); }}))},
@@ -747,7 +786,7 @@ const BAR_MENUS = {
     {t:'Refresh', k:'F5', do: () => loadDL()},
   ],
   tools: () => [
-    {t:'Scheduler and queues…', do: () => dlQueues()},
+    {t:'Queues…', do: () => dlQueues()},
     {t:'Folders for types and websites…', do: () => dlFolders()},
     {t:'Options…', do: () => showOptions('general')},
     {t:'Speed limit for all downloads', sub: LIMITS.map(l => ({t: limitLabel(l), chk: Math.abs((DL.config.limitAll || 0) - l * 1048576) < 1, do: () => dlAct({action:'config', config: {...DL.config, limitAll: l * 1048576}}, l ? 'All downloads limited to ' + limitLabel(l) : 'No speed limit')}))},
@@ -781,7 +820,7 @@ function dlClose(){
   const opener = dlOpener?.isConnected ? dlOpener : dlOpener?.id ? document.getElementById(dlOpener.id)
     : dlOpener?.dataset.view ? $$('[data-view]').find(el => el.dataset.view === dlOpener.dataset.view) : null;
   try { (opener || $('#main')).focus({preventScroll:true}); } catch(e){}
-  dlOpener = null; optTab = null;
+  dlOpener = null; optTab = null; optDraft = {};
   if (askResolve) { const r = askResolve; askResolve = null; r({ok:false}); }
 }
 function dlDialog(html){
@@ -839,10 +878,14 @@ function askBox({title, text, ok = 'OK', danger = false, check = '', checked = f
 
 /* ---------- adding downloads ---------- */
 const linksIn = text => (text || '').split(/\s*[\r\n]+\s*/).map(s => s.trim()).filter(s => s);
-function addDialog(prefill){
+// "www.example.com/file.zip" is plainly a link without its beginning; anything less clear stays as it was typed
+const withScheme = s => /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(:\d+)?\/\S+$/i.test(s) ? 'https://' + s : s;
+// err: why the text in the box could not be used
+function addDialog(prefill, err){
   dlDialog(`<div class="card" role="dialog" aria-modal="true" aria-label="Add a download" style="max-width:600px"><h3>Add a download</h3>
     <div class="hint2" style="margin-bottom:8px">Paste a link (http, https, ftp or magnet). Several links: one per line. <code>file[001-050].jpg</code> adds a numbered series.</div>
     <textarea class="inp" id="addUrl" rows="3" style="width:100%" spellcheck="false" placeholder="https://…" autofocus>${esc(prefill || '')}</textarea>
+    <div class="note bad" id="addErr" role="alert"${err ? '' : ' hidden'}>${esc(err || '')}</div>
     <div class="row" style="margin-top:12px"><button class="btn" id="addPaste">Paste</button><button class="btn" id="addTor">Torrent file…</button><button class="btn" id="addMore">More options…</button>
       <span style="flex:1"></span><button class="btn" id="addNo">Cancel</button><button class="btn pri" id="addOk">OK</button></div></div>`);
   const ta = $('#addUrl'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
@@ -850,20 +893,21 @@ function addDialog(prefill){
   $('#addNo').onclick = dlClose;
   $('#addTor').onclick = () => { dlClose(); pickTorrent(); };
   $('#addPaste').onclick = async () => { try { const s = await navigator.clipboard.readText(); if (s) { ta.value = s.trim(); ta.focus(); } } catch(e){ toast('Press Ctrl+V in the box', true); ta.focus(); } };
-  $('#addOk').onclick = () => submitLinks(linksIn(ta.value));
+  $('#addOk').onclick = () => submitLinks(ta.value);
   $('#addMore').onclick = () => { const v = ta.value; dlOptions(); if ($('#oUrl')) $('#oUrl').value = v; };
 }
-async function submitLinks(links){
+async function submitLinks(text){
+  const links = linksIn(text).map(withScheme);
   if (!links.length) return toast('Paste a link first', true);
   const series = /\[(\d+-\d+(:\d+)?|[a-z]-[a-z])\]/i.test(links[0]); // file[001-050].jpg: many files, added without checking each
   if (links.length > 1 || series || /^magnet:/i.test(links[0])) {
-    const r = await dlAct({action:'add', urls: links});
-    if (r) { dlClose(); toast(r.duplicate && !(r.added || []).length ? 'Already in your list' : `${(r.added || []).length} added` + (r.skipped ? `, ${r.skipped} already in your list` : '')); }
+    let r; try { r = await api('downloads', {action:'add', urls: links}); } catch(e){ if ($('#dlDlg')) addDialog(text, e.message); return; }
+    if (r) { await loadDL(); dlClose(); await showAdded(r.added); toast(r.duplicate && !(r.added || []).length ? 'Already in your list' : `${(r.added || []).length} added` + (r.skipped ? `, ${r.skipped} already in your list` : '')); }
     return;
   }
   askHdr = null;
   dlDialog(`<div class="card" role="dialog" aria-modal="true" aria-label="Checking the link" style="max-width:600px"><h3>Checking the link…</h3><div class="hint2 selectable" style="margin-top:6px;word-break:break-all">${esc(links[0])}</div></div>`);
-  let p; try { p = await api('downloads', {action:'probe', url: links[0]}); } catch(e){ dlClose(); return toast(e.message, true); }
+  let p; try { p = await api('downloads', {action:'probe', url: links[0]}); } catch(e){ if ($('#dlDlg')) addDialog(text, e.message); return; }
   if (!$('#dlDlg')) return; // closed while checking
   showProbe(links[0], p);
 }
@@ -876,7 +920,7 @@ function showProbe(link, p){
     : p.locked ? 'This website allows only one connection for this file.'
     : 'The file is split into parts and downloaded with several connections at once.';
   const size = hls ? 'Video stream · about ' + (p.hls.seconds < 90 ? Math.round(p.hls.seconds) + ' s' : Math.round(p.hls.seconds/60) + ' min') + (p.hls.quality ? ' · ' + esc(p.hls.quality) : '') : info.size > 0 ? bytes(info.size) : 'Size not known';
-  dlDialog(`<div class="card" role="dialog" aria-modal="true" aria-label="Download file info" style="max-width:600px"><h3>Download file info</h3>
+  dlDialog(`<div class="card" role="dialog" aria-modal="true" aria-label="New download" style="max-width:600px"><h3>New download</h3>
     <div class="hint2 selectable" style="word-break:break-all;margin-bottom:10px">${esc(link)}</div>
     ${fine ? '' : `<div class="note bad" style="margin-bottom:10px">${esc(p.error || 'The link could not be checked.')} You can still add it.</div>`}
     ${info.warning === 'html' ? '<div class="note warn" style="margin-bottom:10px"><b>This looks like a web page, not a file.</b> The site may want you to sign in first.</div>' : ''}
@@ -887,14 +931,14 @@ function showProbe(link, p){
       <span class="hint2">Size</span><span><b>${size}</b>${hls ? '' : info.type ? ' <span class="hint2">· ' + esc(info.type) + '</span>' : ''}</span>
       ${hls && (p.hls.heights || []).length > 1 ? `<label for="dlQual" class="hint2">Quality</label><select class="sel" id="dlQual"><option value="0"${!p.height ? ' selected' : ''}>Best (${p.hls.heights[0]}p)</option>${p.hls.heights.slice(1).map(h => `<option value="${h}"${p.height === h ? ' selected' : ''}>${h}p</option>`).join('')}</select>` : ''}
       <label for="dlQ" class="hint2">Queue</label><select class="sel" id="dlQ">${dlQueueOpts('')}</select>
-      <span></span><label class="row" style="gap:6px"><input type="checkbox" id="dlOpenDone"${store.get('openDone', false) ? ' checked' : ''}> Open it when it has finished</label>
+      <span></span><label class="row" style="gap:6px"><input type="checkbox" id="dlOpenDone"${store.get('openDone', false) ? ' checked' : ''}> Open when finished</label>
     </div>
     ${how ? `<div class="hint2" style="margin-top:10px">${esc(how + audio)}</div>` : ''}
     <details style="margin-top:8px"><summary class="hint2" style="cursor:pointer">More</summary><div style="display:grid;grid-template-columns:90px 1fr;gap:8px 10px;align-items:center;margin-top:8px">
       <label for="dlTime" class="hint2">Start at</label><input type="time" class="inp" id="dlTime" title="Leave empty to start now">
       <label for="dlHash" class="hint2">Checksum</label><input class="inp" id="dlHash" placeholder="SHA-256, SHA-1 or MD5 from the website (optional)" spellcheck="false">
     </div></details>
-    <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="dlCancel">Cancel</button><button class="btn" id="dlLater">Download later</button><button class="btn pri" id="dlGo">Start download</button></div></div>`);
+    <div class="dfoot"><button class="btn" id="dlCancel">Cancel</button><button class="btn" id="dlLater">Download later</button><button class="btn pri" id="dlGo">Start download</button></div></div>`);
   if ($('#dlQual')) $('#dlQual').onchange = async e => { const h = +e.target.value; try { const q2 = await api('downloads', {action:'probe', url: link, height: h, header: askHdr}); q2.height = h; showProbe(link, q2); } catch(err){ toast(err.message, true); } };
   $('#dlGo').onclick = () => confirmAdd(link, p, true);
   $('#dlLater').onclick = () => confirmAdd(link, p, false);
@@ -917,7 +961,17 @@ async function confirmAdd(link, p, start){
   if ($('#dlOpenDone').checked) body.openWhenDone = true;
   store.set('openDone', $('#dlOpenDone').checked); // remembered for the next download
   const r = await dlAct(body, start ? 'Download started' : 'Added');
-  if (r) { dlClose(); const v = (r.added || [])[0]; if (v && v.id) { sel.clear(); sel.add(v.id); cur = anchor = v.id; render(); } }
+  if (r) { dlClose(); showAdded(r.added); }
+}
+// Selects what was just added and brings it into view; a group or a search that hides it is left.
+async function showAdded(added){
+  const ids = (added || []).map(v => v.id).filter(Boolean); if (!ids.length || ProgressWindow.id) return;
+  const here = id => DL.items.some(v => v.id === id);
+  for (let i = 0; i < 20 && !here(ids[0]); i++) { await new Promise(r => setTimeout(r, 100)); await loadDL(); } // a refresh was under way
+  const shown = new Set(shownItems().map(v => v.id));
+  if (ids.some(id => here(id) && !shown.has(id))) { view = {k:'all'}; store.set('view', view); q = ''; $('#search').value = ''; }
+  sel.clear(); ids.forEach(id => sel.add(id)); cur = anchor = ids[0]; render();
+  const tr = $(`tr[data-id="${CSS.escape(ids[0])}"]`); if (tr) tr.scrollIntoView({block:'nearest'});
 }
 function pickTorrent(){ const f = $('#torFile'); f.value = ''; f.click(); }
 async function addTorrentFile(f){
@@ -933,7 +987,7 @@ async function addTorrentFile(f){
     ${fl.length > 1 ? `<div class="row" style="margin-bottom:6px"><label class="row" style="gap:6px"><input type="checkbox" id="tpAll" checked> All files</label><span class="hint2" id="tpSum"></span></div>` : ''}
     <div class="scrollbox" style="max-height:240px">${fl.map((x, i) => `<label class="row" style="gap:8px;padding:2px 0;flex-wrap:nowrap"><input type="checkbox" class="tpSel" data-i="${i}" checked><span style="flex:1;word-break:break-all">${esc(x.name)}</span><span class="hint2">${bytes(x.size)}</span></label>`).join('')}</div>
     <label class="hint2" style="display:block;margin-top:10px">Save in<input class="inp" id="tpDir" value="${esc(p.dir)}" style="width:100%;margin-top:3px" spellcheck="false"></label>
-    <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="dlCancel">Cancel</button><button class="btn" id="tpLater">Download later</button><button class="btn pri" id="tpGo">Start download</button></div></div>`);
+    <div class="dfoot"><button class="btn" id="dlCancel">Cancel</button><button class="btn" id="tpLater">Download later</button><button class="btn pri" id="tpGo">Start download</button></div></div>`);
   const sum = () => { const on = $$('.tpSel').filter(b => b.checked); if ($('#tpSum')) $('#tpSum').textContent = `${on.length} chosen · ${bytes(on.reduce((a, b) => a + fl[+b.dataset.i].size, 0))}`; if ($('#tpAll')) $('#tpAll').checked = on.length === fl.length; };
   sum(); $$('.tpSel').forEach(b => b.onchange = sum);
   if ($('#tpAll')) $('#tpAll').onchange = e => { $$('.tpSel').forEach(b => b.checked = e.target.checked); sum(); };
@@ -942,7 +996,7 @@ async function addTorrentFile(f){
     const body = {action:'add', torrent, start, force: !!p.duplicate};
     if (!s.every(Boolean)) body.select = s;
     const dir = $('#tpDir').value.trim(); if (dir && dir !== p.dir) body.dir = dir;
-    const r = await dlAct(body, start ? 'Torrent added' : 'Added'); if (r) dlClose();
+    const r = await dlAct(body, start ? 'Torrent added' : 'Added'); if (r) { dlClose(); showAdded(r.added); }
   };
   $('#tpGo').onclick = () => go(true); $('#tpLater').onclick = () => go(false); $('#dlCancel').onclick = dlClose;
 }
@@ -960,36 +1014,36 @@ function optionsBody(tab){
   const c = DL.config;
   const num = (id, vals, v) => `<select class="sel" id="${id}">${vals.map(x => `<option${x == v ? ' selected' : ''}>${x}</option>`).join('')}</select>`;
   if (tab === 'general') return (APPCFG ? orow('Start with Windows', APPCFG.canAutostart ? `${esc(APP.name)} starts in the notification area when you sign in, so browser downloads are caught right away.` : `Not available for this copy of ${esc(APP.name)}.`, APPCFG.canAutostart ? tog('id="autoTog"', APPCFG.autostart, 'Start with Windows') : '') : '')
-    + orow('Save downloads in', 'New downloads go into a folder for their type (Videos, Programs …) when that is on.', `<div class="row" style="flex-wrap:nowrap"><input class="inp" id="dlDir" value="${esc(c.dir)}" style="width:250px" spellcheck="false"><button class="btn" id="dlDirSave">Save</button></div>`)
-    + orow('Sort into folders by type', 'Videos, Programs, Documents and so on.', tog('id="dlCatTog"', c.useCategories, 'Sort into folders'))
+    + orow('Save downloads in', 'New downloads are saved here.', `<div class="row" style="flex-wrap:nowrap"><input class="inp" id="dlDir" value="${esc(c.dir)}" style="width:250px" spellcheck="false"><button class="btn" id="dlDirSave">Save</button></div>`)
+    + orow('Sort into folders by type', 'Puts each download in a subfolder such as Videos or Programs.', tog('id="dlCatTog"', c.useCategories, 'Sort into folders'))
     + orow('Folders for types and websites', 'Send Videos to one folder, or everything from one website into its own folder.', `<button class="btn" data-dm="folders">Choose folders…</button>`)
     + orow('If a file with that name is already there', '', `<select class="sel" data-cfg="onExists">${[['rename','Keep both'],['overwrite','Replace the old file'],['skip','Skip the download']].map(o => `<option value="${o[0]}"${(c.onExists || 'rename') === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`)
     + orow('Notify me when a download finishes', 'Problems are always shown.', tog('data-dm="notifyTog"', !c.noNotify, 'Notify when finished'))
-    + (APPCFG ? orow('Show a finished download', 'Bring up its window with Open and Open folder as soon as it finishes (also when the window is closed).', tog('id="doneTog"', APPCFG.showDone, 'Show a finished download')) : '')
-    + (APPCFG && APPCFG.canInstall ? orow('Start menu entry', `So Windows search and the Start menu find ${esc(APP.name)}, and notifications show its name and icon.`, tog('id="smTog"', APPCFG.startMenu, 'Start menu entry')) : '')
-    + (APPCFG ? orow('Offer links I copy', `When you copy a link to a file (a program, archive, video, PDF …) anywhere, a notification asks whether to download it. Nothing is downloaded unless you click it and confirm.`, tog('id="clipTog"', APPCFG.clipboard, 'Offer copied links')) : '')
+    + (APPCFG ? orow('Show a window when a download finishes', `It has Open and Open folder buttons, and appears even when ${esc(APP.name)} is closed to the notification area.`, tog('id="doneTog"', APPCFG.showDone, 'Show a window when a download finishes')) : '')
+    + (APPCFG && APPCFG.canInstall ? orow('Show in the Start menu', `So Windows search and the Start menu find ${esc(APP.name)}, and notifications show its name and icon.`, tog('id="smTog"', APPCFG.startMenu, 'Show in the Start menu')) : '')
+    + (APPCFG ? orow('Ask about links I copy', 'When you copy a link to a file, a notification asks if you want to download it. Nothing downloads until you confirm.', tog('id="clipTog"', APPCFG.clipboard, 'Ask about links I copy')) : '')
     + orow('Language', 'The language of the menus and dialogs. Anything not translated yet stays in English.', `<select class="sel" id="optLang">${langChoices().map(o => `<option value="${o[0]}"${I18N.choice === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`)
     + orow('Appearance', '', `<select class="sel" id="optTheme">${[['auto','Same as Windows'],['light','Light'],['dark','Dark']].map(o => `<option value="${o[0]}"${store.get('theme', 'auto') === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`);
   if (tab === 'connection') return orow('Downloads at the same time', 'More than 3 can slow each one down. Recommended: 3.', num('dlMax', [1,2,3,4,5,6,8,10], c.maxActive))
-    + orow('Connections per download', `How many parallel connections one file uses. Some websites refuse many; ${esc(APP.name)} lowers it by itself. Recommended: 8.`, num('dlPer', [1,2,4,6,8,12,16], c.maxPerLine))
+    + orow('Connections per download', `How many connections each file uses. If a website refuses, ${esc(APP.name)} uses fewer. Recommended: 8.`, num('dlPer', [1,2,4,6,8,12,16], c.maxPerLine))
     + orow('Speed limit for all downloads', 'Keeps some speed free for everything else.', limSel('limitAll', c.limitAll))
     + (APPCFG ? orow('Proxy', esc(APPCFG.systemProxy || ''), `<div style="display:grid;gap:6px;justify-items:end">
         <select class="sel" id="pxMode">${[['system','Same as Windows'],['none','No proxy'],['manual','This proxy:']].map(o => `<option value="${o[0]}"${((APPCFG.proxy||{}).mode || 'system') === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>
         <div class="row" style="flex-wrap:nowrap;${((APPCFG.proxy||{}).mode) === 'manual' ? '' : 'display:none'}" id="pxRow"><input class="inp" id="pxAddr" value="${esc((APPCFG.proxy||{}).addr || '')}" placeholder="host:port or socks5://host:port" style="width:220px" spellcheck="false"><button class="btn" id="pxSave">Save</button></div>
         <button class="btn" id="pxTest">Test</button></div>`) : '')
     + orow('Saved logins', 'A user name and password kept for a website, used for every download from it. They stay on this PC, protected by your Windows account.', `<button class="btn" data-dm="logins">Manage logins…</button>`)
-    + orow(`What ${esc(APP.name)} learned about websites`, `Some websites only accept one connection per file. ${DL.knownSites ? DL.knownSites + ' site' + (DL.knownSites === 1 ? '' : 's') + ' remembered.' : 'Nothing remembered.'}`, `<button class="btn" id="dlForget"${DL.knownSites ? '' : ' disabled'}>Forget</button>`);
+    + orow('Remembered website limits', `Some websites only accept one connection per file. ${DL.knownSites ? DL.knownSites + ' site' + (DL.knownSites === 1 ? '' : 's') + ' remembered.' : 'None.'}`, `<button class="btn" id="dlForget"${DL.knownSites ? '' : ' disabled'}>Forget</button>`);
   if (tab === 'schedule') return (APPCFG ? orow('Keep the PC awake while downloading', `Windows does not go to sleep while a download is running (the screen can still turn off). It may sleep again when nothing is downloading.`, tog('id="awakeTog"', APPCFG.keepAwake, 'Keep the PC awake while downloading')) : '')
     + orow('Only download at certain hours', 'For example at night. Downloads outside these hours wait.', `<div class="row" style="flex-wrap:nowrap"><input type="time" class="inp" id="dlWinFrom" value="${esc(c.window.from)}"><span class="hint2">to</span><input type="time" class="inp" id="dlWinTo" value="${esc(c.window.to)}">${tog('id="dlWinTog"', c.window.enabled, 'Download hours')}</div>`)
-    + orow('When everything is finished', 'Done once, after the last download. A shutdown gives you one minute to cancel.', `<select class="sel" data-cfg="afterAll">${[['','Do nothing'],['sleep','Put the PC to sleep'],['shutdown','Shut the PC down']].map(o => `<option value="${o[0]}"${(c.afterAll || '') === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`)
+    + orow('When everything is finished', 'Happens once, after the last download. You get one minute to cancel a shutdown.', `<select class="sel" data-cfg="afterAll">${[['','Do nothing'],['sleep','Put the PC to sleep'],['shutdown','Shut the PC down']].map(o => `<option value="${o[0]}"${(c.afterAll || '') === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`)
     + orow('Queues', `Groups of downloads with their own hours and days, for example “Night”. ${(c.queues || []).length} queue${(c.queues || []).length === 1 ? '' : 's'}.`, `<button class="btn" data-dm="queues">Manage queues…</button>`);
   if (tab === 'browser') {
     const x = DL.ext || {browsers: [], minMB: 5, enabled: true}, bs = x.browsers || [];
     return orow('Take over downloads from the browser', `Big downloads in Chrome, Edge, Brave or Firefox go to ${esc(APP.name)} once the extension is connected. If ${esc(APP.name)} is not running, the browser downloads as usual.`, tog('id="extOn"', x.enabled, 'Take over browser downloads'))
       + orow('Only files bigger than', 'Smaller files are quicker to leave with the browser.', `<select class="sel" id="extMin">${[0,1,5,10,25,50,100].map(n => `<option value="${n}"${x.minMB === n ? ' selected' : ''}>${n ? n + ' MB' : 'Everything'}</option>`).join('')}</select>`)
-      + orow('Ask before a browser download starts', `Shows the “Download file info” box first, so a wrong click does not start a download. You can change the name and folder there.`, tog('id="extAsk"', x.ask !== false, 'Ask before a browser download starts'))
+      + orow('Ask before a browser download starts', `Shows the “New download” box first, so a wrong click does not start a download. You can change the name and folder there.`, tog('id="extAsk"', x.ask !== false, 'Ask before a browser download starts'))
       + orow('Connected browsers', bs.length ? '' : 'None yet.', `<button class="btn pri" id="extCode">Connect a browser…</button>`)
-      + bs.map(b => orow(esc(b.name || 'Browser'), `Connected ${when(b.created)}${b.lastSeen ? ' · last used ' + when(b.lastSeen) : ''}<br>${b.outdated ? '<b>A newer extension is available.</b>' : b.stale ? 'Not used for a while.' : `Extension ${esc(b.ver)}`}`, `${b.outdated ? '<button class="btn pri" data-act="extUpdate">Get the new extension</button> ' : ''}<button class="btn" data-extrm="${esc(b.id)}">Disconnect</button>`)).join('');
+      + bs.map(b => orow(esc(b.name || 'Browser'), `Connected ${when(b.created)}${b.lastSeen ? ' · last used ' + when(b.lastSeen) : ''}<br>${b.outdated ? '<b>A newer extension is available.</b>' : b.stale ? 'Not used for a while.' : `Extension ${esc(b.ver)}`}`, `<div class="row">${b.outdated ? '<button class="btn pri" data-act="extUpdate">Get the new extension</button>' : ''}<button class="btn" data-extrm="${esc(b.id)}">Disconnect</button></div>`)).join('');
   }
   if (tab === 'updates') {
     const u = UPD || {};
@@ -997,21 +1051,25 @@ function optionsBody(tab){
       : u.available ? `<b>Version ${esc(u.latest)} is ready.</b>` : updNote && !u.error && updNote.t === 'You already have the newest version.' ? 'You already have the newest version.' : u.error ? 'Could not check for updates.' : u.checked ? 'You have the newest version.' : 'Not checked yet.';
     return orow('Version', `${esc(APP.name)} ${esc(u.current || APP.version)}${u.build && u.build !== 'dev' ? ' (build ' + esc(u.build.slice(0, 7)) + ')' : ''} · ${state}${u.error ? `<br><span class="bad">${esc(u.error)}</span>` : ''}`,
         `<div class="row" style="flex-wrap:nowrap"><button class="btn" id="updCheck"${u.status && u.status !== 'idle' ? ' disabled' : ''}>Check now</button>${u.available ? `<button class="btn pri" id="updInstall"${u.status !== 'idle' ? ' disabled' : ''}>Install and restart</button>` : ''}</div>`)
-      + orow('Install updates by themselves', `When an update is ready and nothing is downloading, ${esc(APP.name)} installs it and restarts. Unfinished downloads continue afterwards.`, tog('id="updAuto"', u.auto, 'Install updates by themselves'))
+      + orow('Install updates automatically', `When an update is ready and nothing is downloading, ${esc(APP.name)} installs it and restarts. Unfinished downloads continue afterwards.`, tog('id="updAuto"', u.auto, 'Install updates automatically'))
       + (u.previous ? orow('Go back to the previous version', 'If the new version gives trouble. You can come back to this one the same way.', `<button class="btn" id="updBack">Go back</button>`) : '');
   }
   if (tab === 'torrents') return orow('Torrents and magnet links', 'Turn off to refuse magnet links and .torrent files.', tog('data-dm="torTog"', !c.noTorrents, 'Allow torrents'))
-    + (c.noTorrents ? '' : orow('Share while downloading', 'Pieces you already have go out to others while the rest comes in.', tog('data-dm="upTog"', !c.noUpload, 'Share while downloading'))
+    + (c.noTorrents ? '' : orow('Share while downloading', 'Uploads the pieces you have to other people while you download.', tog('data-dm="upTog"', !c.noUpload, 'Share while downloading'))
     + (c.noUpload ? '' : orow('Upload speed limit', '', limSel('uploadLimit', c.uploadLimit || 0))));
   return orow('Run a program after each download', 'For example a virus scanner. Use <code>%f</code> for the file: <code>"C:\\Tools\\scan.exe" "%f"</code>', `<div class="row" style="flex-wrap:nowrap"><input class="inp" id="dlAfterCmd" value="${esc(c.afterCmd || '')}" style="width:230px" spellcheck="false"><button class="btn" data-dm="afterSave">Save</button></div>`)
     + orow('ffmpeg', DL.ffmpeg ? 'Found: web videos with a separate sound track are joined into one file.' : `Not found: such videos are saved as two files. Put ffmpeg.exe next to ${esc(APP.name)} to join them.`, `<span class="hint2">${DL.ffmpeg ? '✓ ready' : 'not installed'}</span>`)
-    + orow('Your list', 'Save the list of downloads to a file, or load one (also a text file with one link per line).', `<div class="row" style="flex-wrap:nowrap"><button class="btn" data-dm="export">Save list…</button><button class="btn" data-dm="import">Load list…</button></div>`)
-    + (APPCFG && APPCFG.diag ? orow('Send problem reports', `About every 6 hours, and after a crash, the program's log goes to the developer so errors can be found and fixed: what the program did and which errors it met, the version, the Windows version and a few on/off settings, with a random number that is not linked to you. It never has links, websites, file names, folders, your name or your computer's name.<br>${APPCFG.diag.last ? `Last report: ${esc(when(APPCFG.diag.last))}` : 'No report sent yet.'}`, tog('id="diagTog"', APPCFG.diag.on, 'Send problem reports')) : '')
+    + orow('Download list', 'Save the list of downloads to a file, or load one (also a text file with one link per line).', `<div class="row" style="flex-wrap:nowrap"><button class="btn" data-dm="export">Save list</button><button class="btn" data-dm="import">Load list…</button></div>`)
+    + (APPCFG && APPCFG.diag ? orow('Send problem reports', `Sends the program's log to the developer about every 6 hours and after a crash, so errors can be found and fixed: what the program did, the errors it met, the ${esc(APP.name)} and Windows versions, the processor count, the language, a few on/off settings and a random number that is not linked to you. It never includes links, websites, file names, folders, your name or your computer's name.<br>${APPCFG.diag.last ? `Last report: ${esc(when(APPCFG.diag.last))}` : 'No report sent yet.'}`, tog('id="diagTog"', APPCFG.diag.on, 'Send problem reports')) : '')
     + orow('About', `${esc(APP.name)} ${esc(APP.version)}. It contacts only the sites you download from, GitHub for updates, and the developer's server for problem reports (Options, Advanced).`, '')
     + (APPCFG && APPCFG.canInstall ? orow(`Uninstall ${esc(APP.name)}`, `Removes the Start menu entry, the startup entry and the program file. Your downloaded files stay where they are.`, `<button class="btn" id="uninst">Uninstall…</button>`) : '');
 }
 let APPCFG = null; // {autostart, canAutostart}
 async function loadAppCfg(){ try { APPCFG = await api('app'); } catch(e){ APPCFG = null; } }
+// what was typed in a box with its own Save button and not saved yet: it stays when the page is drawn again
+let optDraft = {};
+document.addEventListener('input', e => { if (e.target.matches('.opt #dlDir,.opt #pxAddr,.opt #dlAfterCmd')) optDraft[e.target.id] = e.target.value; });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.opt #dlDir,.opt #pxAddr,.opt #dlAfterCmd')) { e.preventDefault(); e.target.parentElement.querySelector('button').click(); } });
 function showOptions(tab){
   if (!APPCFG && !showOptions.asked) { showOptions.asked = true; loadAppCfg().then(() => { if (optTab && $('.opt')) showOptions(optTab); }); }
   optTab = tab || optTab || 'general';
@@ -1021,6 +1079,8 @@ function showOptions(tab){
   dlDialog(`<div class="card" role="dialog" aria-modal="true" aria-label="Options" style="max-width:720px;padding-bottom:12px"><div class="row"><h3 style="flex:1">Options</h3><button class="btn" id="optClose">Close</button></div>
     <div class="opt"><nav role="tablist" aria-label="Options" aria-orientation="vertical">${OPT_TABS.map(t => `<button id="opt-tab-${t[0]}" role="tab" aria-selected="${optTab === t[0]}" aria-controls="optPanel" tabindex="${optTab === t[0] ? 0 : -1}" data-opt="${t[0]}" class="${optTab === t[0] ? 'sel' : ''}">${t[1]}</button>`).join('')}</nav><section id="optPanel" role="tabpanel" aria-labelledby="opt-tab-${optTab}" tabindex="0">${optionsBody(optTab)}</section></div></div>`);
   $('#optClose').onclick = dlClose;
+  for (const [id, val] of Object.entries(optDraft)) { const el = $('#' + id); if (el) el.value = val; }
+  if (optDraft.pxMode && $('#pxRow')) $('#pxRow').style.display = '';
   if (keepFocus && $('#' + keepFocus) && $('#dlDlg').contains($('#' + keepFocus))) $('#' + keepFocus).focus();
   else if (keepTab) $(`[data-opt="${optTab}"]`)?.focus();
   $('.opt section').scrollTop = sectionScroll;
@@ -1031,9 +1091,9 @@ function afterChange(){ if (optTab && $('#dlDlg') && $('.opt')) showOptions(optT
 // A newer extension ships with this program: save it, put it over the old one, reload it. A browser store updates by itself.
 function extUpdate(){
   dlDialog(`<div class="card" role="dialog" aria-modal="true" aria-label="Update the browser extension" style="max-width:600px"><h3>Update the browser extension</h3>
-    <div class="hint2" style="margin-bottom:10px">Version ${esc(DL.ext.extCurrent)} is ready. If you installed the extension from a browser store, the browser updates it by itself after the store has approved it, and you need do nothing.</div>
+    <div class="hint2" style="margin-bottom:10px">Version ${esc(DL.ext.extCurrent)} is ready. If you installed the extension from a store, it updates automatically.</div>
     <ol class="hint2" style="margin:0 0 12px;padding-left:18px;display:grid;gap:8px">
-      <li><b>From a store:</b> nothing to do, the browser updates it by itself (to check now, open chrome://extensions and use Update). <button class="btn" id="extStore2">Open the Chrome store page</button> <button class="btn" id="extStoreEdge2">Open the Edge store page</button></li>
+      <li><b>From a store:</b> to check now, open chrome://extensions and use Update. <button class="btn" id="extStore2">Open the Chrome store page</button> <button class="btn" id="extStoreEdge2">Open the Edge store page</button></li>
       <li><b>Save the extension</b> (it goes into your download folder, which then opens): <button class="btn" data-saveext="chrome-edge">Chrome / Edge / Brave</button> <button class="btn" data-saveext="firefox">Firefox</button></li>
       <li><b>Chrome, Edge, Brave:</b> Unzip it over the old folder (replace the files), open chrome://extensions (in Edge: edge://extensions) and click the reload arrow on the ${esc(APP.name)} extension. It stays connected. If it asks for a new permission, allow it.</li>
       <li><b>Firefox:</b> Load it again with about:debugging → Load Temporary Add-on, or install it from the add-ons site once it is listed.</li>
@@ -1045,6 +1105,8 @@ function extUpdate(){
   $('#extLater2').onclick = () => { store.set('extBn', DL.ext.extCurrent); dlClose(); renderBanner(); };
   $$('[data-saveext]').forEach(b => b.onclick = async () => { try { const r = await api('app', {saveExt: b.dataset.saveext}); toast('Saved: ' + r.path); } catch(e){ toast(e.message, true); } });
 }
+// It watches the list of browsers while it is open, says when one has connected, and gets a new code when the old one
+// has run out.
 async function extConnect(){
   let r; try { r = await api('downloads', {action:'extCode'}); } catch(e){ return toast(e.message, true); }
   dlDialog(`<div class="card" role="dialog" aria-modal="true" aria-label="Connect a browser" style="max-width:600px"><h3>Connect a browser</h3>
@@ -1066,8 +1128,27 @@ async function extConnect(){
   $('#extCopy').onclick = () => copyText('chrome://extensions', 'Copied: paste it in a new browser tab');
   $('#extCopyCode').onclick = () => copyText(r.code, 'Copied');
   $$('[data-saveext]').forEach(b => b.onclick = async () => { try { const r = await api('app', {saveExt: b.dataset.saveext}); toast('Saved: ' + r.path); } catch(e){ toast(e.message, true); } });
-  const tick = () => { const el = $('#extLeft'); if (!el) return; const left = r.expires - Math.floor(Date.now()/1000); if (left <= 0) { el.textContent = 'The code has expired. Close this and connect again.'; return; } el.textContent = `Valid for ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}, one use only.`; setTimeout(tick, 1000); };
+  const el = $('#extLeft'), known = new Set(((DL.ext || {}).browsers || []).map(b => b.id));
+  const tick = async () => {
+    if (!el.isConnected) return; // closed, or another page is shown
+    const fresh = ((DL.ext || {}).browsers || []).find(b => !known.has(b.id));
+    if (fresh) return extConnected(fresh);
+    const left = r.expires - Math.floor(Date.now()/1000);
+    if (left <= 0) {
+      let next; try { next = await api('downloads', {action:'extCode'}); } catch(e){}
+      if (!el.isConnected) return;
+      if (!next) { el.textContent = 'The code has expired. Close this and connect again.'; return; }
+      r = next; $('.pair-code code').textContent = r.code;
+    } else el.textContent = `Valid for ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}, one use only.`;
+    setTimeout(tick, 1000);
+  };
   tick();
+}
+function extConnected(b){
+  dlDialog(`<div class="card" role="dialog" aria-modal="true" aria-label="Connect a browser" style="max-width:520px"><h3>Connect a browser</h3>
+    <div class="note" role="status"><span><b class="good">✓ ${esc(b.name || 'Browser')} is connected.</b>${DL.ext.enabled ? ` <span>Big downloads now come to ${esc(APP.name)}.</span>` : ''}</span></div>
+    <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn pri" id="extDone" autofocus>Done</button></div></div>`);
+  $('#extDone').onclick = () => showOptions('browser');
 }
 
 // "Check now": the button waits (disabled, "Checking…") for at least a moment so it is clear something happened, then
@@ -1128,12 +1209,12 @@ document.addEventListener('click', async e => {
   const tb = t.dataset.tb;
   if (tb) return command(tb);
   // options controls
-  if (t.id === 'dlDirSave') return dlAct({action:'config', config: {...DL.config, dir: $('#dlDir').value.trim()}}, 'Folder saved');
+  if (t.id === 'dlDirSave') { const dir = $('#dlDir').value.trim(), kept = optDraft.dlDir; delete optDraft.dlDir; if (await dlAct({action:'config', config: {...DL.config, dir}}, 'Folder saved') === null && kept !== undefined) optDraft.dlDir = kept; return; }
   if (t.id === 'dlCatTog') return dlAct({action:'config', config: {...DL.config, useCategories: !DL.config.useCategories}});
   if (t.id === 'dlWinTog') return dlAct({action:'config', config: {...DL.config, window: {...DL.config.window, enabled: !DL.config.window.enabled}}});
-  if (t.id === 'dlForget') return dlAct({action:'forgetHosts'}, 'Forgotten');
+  if (t.id === 'dlForget') return dlAct({action:'forgetHosts'}, 'Website limits cleared');
   if (t.id === 'extCode') return extConnect();
-  if (t.id === 'pxSave') { try { await api('app', {proxy: {mode: 'manual', addr: $('#pxAddr').value}}); APPCFG = await api('app'); toast('Proxy saved'); } catch(err){ toast(err.message, true); } return; }
+  if (t.id === 'pxSave') { try { await api('app', {proxy: {mode: 'manual', addr: $('#pxAddr').value}}); APPCFG = await api('app'); delete optDraft.pxAddr; delete optDraft.pxMode; toast('Proxy saved'); } catch(err){ toast(err.message, true); } return; }
   if (t.id === 'pxTest') { t.disabled = true; try { await api('app', {proxyTest: true}); toast('Works: github.com answered' + (((APPCFG.proxy || {}).mode || 'system') === 'none' ? '' : ' through this setting')); } catch(err){ toast(err.message, true); } t.disabled = false; return; }
   if (t.id === 'doneTog') { try { await api('app', {showDone: !APPCFG.showDone}); APPCFG = await api('app'); } catch(err){ toast(err.message, true); } return showOptions('general'); }
   if (t.id === 'diagTog') { try { await api('app', {diag: !APPCFG.diag.on}); await loadAppCfg(); toast(APPCFG.diag.on ? 'Problem reports are on.' : 'Problem reports are off.'); } catch(err){ toast(err.message, true); await loadAppCfg(); } return showOptions('advanced'); }
@@ -1146,7 +1227,7 @@ document.addEventListener('click', async e => {
     document.body.innerHTML = `<div class="empty" style="padding-top:20vh">${esc(APP.name)} has been uninstalled. You can close this window.</div>`;
     return;
   }
-  if (t.id === 'clipTog') { try { await api('app', {clipboard: !APPCFG.clipboard}); APPCFG = await api('app'); toast(APPCFG.clipboard ? 'Copied links will be offered' : 'Copied links are not offered'); } catch(err){ toast(err.message, true); await loadAppCfg(); } return showOptions('general'); }
+  if (t.id === 'clipTog') { try { await api('app', {clipboard: !APPCFG.clipboard}); APPCFG = await api('app'); toast(APPCFG.clipboard ? 'You’ll be asked about copied links' : 'You won’t be asked about copied links'); } catch(err){ toast(err.message, true); await loadAppCfg(); } return showOptions('general'); }
   if (t.id === 'autoTog') { try { APPCFG = await api('app', {autostart: !APPCFG.autostart}); toast(APPCFG.autostart ? 'Starts with Windows' : 'Does not start with Windows'); } catch(err){ toast(err.message, true); await loadAppCfg(); } return showOptions('general'); }
   if (t.id === 'extOn') return dlAct({action:'extConfig', extMinMB: DL.ext.minMB, extOff: DL.ext.enabled, extNoAsk: DL.ext.ask === false});
   if (t.dataset.extrm) { const r = await askBox({title:'Disconnect this browser?', text:'Its extension stops sending downloads until you connect it again.', ok:'Disconnect'}); if (r.ok) { await dlAct({action:'extRevoke', id: t.dataset.extrm}, 'Disconnected'); showOptions('browser'); } return; }
@@ -1158,7 +1239,8 @@ document.addEventListener('change', async e => {
   if (t.id === 'optLang') { if (I18N.choice !== t.value) I18N.set(t.value); return; }
   if (t.id === 'pxMode') {
     $('#pxRow').style.display = t.value === 'manual' ? '' : 'none';
-    if (t.value === 'manual') { $('#pxAddr').focus(); return; } // saved with its address
+    if (t.value === 'manual') { optDraft.pxMode = 'manual'; $('#pxAddr').focus(); return; } // saved with its address
+    delete optDraft.pxMode; delete optDraft.pxAddr;
     try { await api('app', {proxy: {mode: t.value}}); APPCFG = await api('app'); toast(t.value === 'none' ? 'No proxy' : 'Using the same proxy as Windows'); } catch(err){ toast(err.message, true); }
     return;
   }
@@ -1178,7 +1260,12 @@ document.addEventListener('change', async e => {
     return dlAct({action:'config', config: c});
   }
 });
-document.addEventListener('input', e => { if (e.target.id === 'search') { q = e.target.value; render(); } });
+document.addEventListener('input', e => { if (e.target.id !== 'search') return;
+  q = e.target.value;
+  const shown = new Set(shownItems().map(v => v.id)); // what a search hides is not selected any more, so Delete cannot reach it
+  for (const id of [...sel]) if (!shown.has(id)) sel.delete(id);
+  render();
+});
 
 // table: selection, double-click, context menu, column resizing
 const list = () => $('#list');
