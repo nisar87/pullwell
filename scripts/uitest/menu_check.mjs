@@ -66,6 +66,18 @@ p = await center('#menubar [data-mb="downloads"]'); await click(p[0], p[1]); awa
 check('in a low window a long menu does not cover the menu bar', await js('(() => { const m = document.querySelector(".ctx").getBoundingClientRect(), b = document.querySelector("#menubar [data-mb=downloads]").getBoundingClientRect(); return Math.abs(m.top - b.bottom) < 2 && m.bottom <= innerHeight; })()'));
 check('and scrolls to its last entry', await js('(() => { const m = document.querySelector(".ctx"), l = [...m.querySelectorAll(":scope > button")].pop(); l.scrollIntoView({block: "nearest"}); return l.getBoundingClientRect().bottom <= m.getBoundingClientRect().bottom; })()'));
 await click(p[0], p[1]); await sleep(150);
+// a failed download adds its repairs to the menu: the longest it gets
+await call({action: 'add', url: `${fx}/auth/7KB`, force: true}); await sleep(3000);
+await js(`(async () => { await loadDL(); const v = DL.items.find(v => v.url.endsWith('/auth/7KB')); sel.clear(); sel.add(v.id); cur = v.id; render(); })()`); await sleep(200);
+for (const h of [520, 760]) {
+  await send('Emulation.setDeviceMetricsOverride', {width: 1000, height: h, deviceScaleFactor: 1, mobile: false}); await sleep(200);
+  p = await center('#menubar [data-mb="downloads"]'); await click(p[0], p[1]); await sleep(150);
+  t = await menuText();
+  check(`with a failed download the menu has its repairs and stays under its title (${h} px)`, t.some(x => x.startsWith('Add a login')) && await js('(() => { const m = document.querySelector(".ctx").getBoundingClientRect(), b = document.querySelector("#menubar [data-mb=downloads]").getBoundingClientRect(); return Math.abs(m.top - b.bottom) < 2 && m.bottom <= innerHeight; })()'), t.join(' | '));
+  await click(p[0], p[1]); await sleep(150);
+}
+await js(`(async () => { const v = DL.items.find(v => v.url.endsWith('/auth/7KB')); await api('downloads', {action: 'remove', id: v.id}); await loadDL(); })()`);
+await send('Emulation.setDeviceMetricsOverride', {width: 1000, height: 520, deviceScaleFactor: 1, mobile: false}); await sleep(200);
 check('its title closes it again', !(await js('!!document.querySelector(".ctx")')));
 await send('Emulation.setDeviceMetricsOverride', {width: 1180, height: 760, deviceScaleFactor: 1, mobile: false}); await sleep(200);
 

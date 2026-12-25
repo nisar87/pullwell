@@ -772,7 +772,7 @@
 827|The file is not in the download folder
 828|Find links
 829|saved
-830|{0} (limit {1}/s)
+830|{0} (limit {1})
 831|This line could not be used.
 832|These {0} lines could not be used.
 833|{0} added.

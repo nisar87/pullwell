@@ -155,7 +155,7 @@ Another program is using the unfinished file, try again in a moment.
 Trying again at {0}
 {0} Pullwell kept trying for 24 hours and stopped. Choose Try again to go on.
 The file is not in the download folder
-{0} (limit {1}/s)
+{0} (limit {1})
 This line could not be used.
 These {0} lines could not be used.
 {0} added.
