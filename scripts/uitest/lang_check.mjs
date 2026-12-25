@@ -67,6 +67,9 @@ for (const lang of ['en', ...langs]) {
   check(`${lang}: the menu names are translated`, st.bar.split(',').length === 5 && st.bar.split(',').filter((w, i) => w !== enBar.split(',')[i]).length >= 3, st.bar);
   check(`${lang}: search box hint is translated`, st.search !== 'Search downloads (Ctrl+F)', st.search);
   check(`${lang}: the toolbar fits the window (1180 px wide)`, await js(`(() => { const t = document.querySelector('.tb'); const last = [...t.querySelectorAll('.tbtn')].pop().getBoundingClientRect(); return t.scrollWidth <= t.clientWidth + 1 && last.right <= innerWidth && last.left >= 0; })()`), await js(`[...document.querySelectorAll('.tb .tbtn')].map(b => b.textContent.trim()).join(' | ')`));
+  // texts joined with " · ": each part is translated, none is swallowed by a pattern of another
+  const joined = await js(`['Trying again at 15:04 · The website answered 503 Service Unavailable. · Limit 256 KB/s', 'Failed · The file was not found on the website. The link may be old.'].map(I18N.t)`);
+  check(`${lang}: joined texts are translated part by part`, joined.every(t => !/Trying|website|Limit|Failed|link/.test(t)) && joined[0].split(' · ').length === 3, joined.join(' || '));
   // Options, every tab
   await js(`document.querySelector('[data-tb=opts]').click()`); await sleep(500);
   check(`${lang}: Options shows the chosen language`, (await js(`(document.querySelector('#optLang') || {}).value`)) === lang);
@@ -89,6 +92,8 @@ await js(`(() => { const s = document.querySelector('#optLang'); s.value = 'ur';
 check('choosing Urdu in Options switches the window', (await js('document.documentElement.lang')) === 'ur' && (await js(`document.querySelector('[data-tb=add] span').textContent`)) !== 'New download');
 await send('Page.navigate', {url}); await sleep(2200);
 check('the choice is still there after a restart of the page', (await js('document.documentElement.lang')) === 'ur');
+const probText = await js(`I18N.t('Problem: The website is busy or limits downloads. Pullwell will try again.')`);
+check('a problem in the event log is translated as a whole', !/website|will try/.test(probText), probText);
 await js(`localStorage.removeItem('pw.lang')`); await send('Page.navigate', {url}); await sleep(2000);
 check('automatic follows the browser language (English here)', (await js('document.documentElement.lang')) === 'en');
 // the View menu lists the languages too

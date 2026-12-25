@@ -596,6 +596,11 @@ func (t *dlTask) startStream(info *hlsInfo, playlistExt string) error {
 		}
 		t.spec.Path = p
 	}
+	if st, err := t.held(); err != nil {
+		return err
+	} else if st != nil { // it was an ordinary file until now
+		return errDlChanged
+	}
 	if t.spec.OnInfo != nil {
 		t.spec.OnInfo(t.info, t.spec.Path)
 	}
@@ -643,8 +648,24 @@ func (t *dlTask) fetchTrack(md *hlsMedia, base string) (*hlsJob, error) {
 	dig := hlsDigest(md)
 	var st hlsState
 	same := false
-	if b, e := os.ReadFile(hlsStatePath(base)); e == nil && json.Unmarshal(b, &st) == nil && st.V == 1 && st.Digest == dig && st.N == len(md.segs) {
-		same = true
+	b, err := os.ReadFile(hlsStatePath(base))
+	if err != nil && !os.IsNotExist(err) {
+		return nil, fmt.Errorf("could not read the progress of this download: %w", err)
+	}
+	if err == nil && json.Unmarshal(b, &st) == nil && st.V == 1 {
+		same = st.Digest == dig && st.N == len(md.segs)
+		if !same && hlsHeld(j.dir) { // finished parts are not thrown away because the playlist reads differently
+			ok := false
+			if st.N == len(md.segs) {
+				if ok, err = j.sameParts(); err != nil {
+					return nil, err
+				}
+			}
+			if !ok {
+				return nil, errDlChanged
+			}
+			same = true
+		}
 	}
 	if !same {
 		_ = os.RemoveAll(j.dir)
@@ -652,7 +673,7 @@ func (t *dlTask) fetchTrack(md *hlsMedia, base string) (*hlsJob, error) {
 	if err := os.MkdirAll(j.dir, 0o755); err != nil {
 		return nil, fmt.Errorf("cannot write to the download folder: %v", err)
 	}
-	b, _ := json.Marshal(hlsState{V: 1, Digest: dig, N: len(md.segs)})
+	b, _ = json.Marshal(hlsState{V: 1, Digest: dig, N: len(md.segs)})
 	_ = dlWriteFileAtomic(hlsStatePath(base), b)
 	for i := range md.segs {
 		if fi, e := os.Stat(hlsSegPath(j.dir, i)); e == nil && fi.Mode().IsRegular() && fi.Size() > 0 {
@@ -917,6 +938,12 @@ func (j *hlsJob) key(r *dlRun, uri string) ([]byte, error) {
 	return b, nil
 }
 
+// hlsIsPage looks at the contents: some video servers call real parts "text/html" too.
+func hlsIsPage(b []byte) bool {
+	b = bytes.ToLower(bytes.TrimSpace(bytes.TrimPrefix(b[:min(len(b), 512)], []byte("\xef\xbb\xbf"))))
+	return bytes.HasPrefix(b, []byte("<!doctype html")) || bytes.HasPrefix(b, []byte("<html"))
+}
+
 func (j *hlsJob) fetchSeg(r *dlRun, i int) error {
 	t := j.t
 	s := j.md.segs[i]
@@ -972,6 +999,9 @@ func (j *hlsJob) fetchSeg(r *dlRun, i int) error {
 		}
 	}
 	data := buf.Bytes()
+	if hlsIsPage(data) { // a sign-in page instead of the part, with "200 OK"
+		return errDlExpired
+	}
 	if skip > 0 {
 		if skip > int64(len(data)) {
 			return io.ErrUnexpectedEOF

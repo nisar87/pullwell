@@ -11,7 +11,6 @@ import (
 
 	"encoding/json"
 	"net/url"
-	"os"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -51,8 +50,9 @@ func downloadsActive() int {
 }
 
 var (
-	appSetMu sync.Mutex
-	appSet   appSettings
+	appSetMu    sync.Mutex
+	appSet      appSettings
+	appSetState dm.LoadState
 )
 
 func appSettingsFile() string { return filepath.Join(appRoot, "data", "app.json") }
@@ -60,18 +60,36 @@ func appSettingsFile() string { return filepath.Join(appRoot, "data", "app.json"
 func loadAppSettings() {
 	appSetMu.Lock()
 	defer appSetMu.Unlock()
+	loadAppSettingsLocked()
+}
+
+func loadAppSettingsLocked() {
 	appSet = appSettings{}
-	if b, err := os.ReadFile(appSettingsFile()); err == nil {
-		_ = json.Unmarshal(b, &appSet)
+	appSetState = dm.SafeLoad(appSettingsFile(), func(b []byte) error {
+		var a appSettings
+		if err := json.Unmarshal(b, &a); err != nil {
+			return err
+		}
+		appSet = a
+		return nil
+	})
+	if n := dm.SafeLoadNote("app.json", appSetState); n != "" {
+		logf("%s", n)
 	}
 }
 
 func saveAppSettings(change func(*appSettings)) error {
 	appSetMu.Lock()
+	defer appSetMu.Unlock()
+	if appSetState == dm.LoadedUnreadable { // another program held the file: look again before changing anything in it
+		loadAppSettingsLocked()
+	}
 	change(&appSet)
-	b, _ := json.MarshalIndent(appSet, "", "  ")
-	appSetMu.Unlock()
-	return os.WriteFile(appSettingsFile(), b, 0o644)
+	b, err := json.MarshalIndent(appSet, "", "  ")
+	if err != nil {
+		return err
+	}
+	return dm.SafeWrite(appSettingsFile(), b, 0o644)
 }
 
 func setClipboardWatch(on bool) error {

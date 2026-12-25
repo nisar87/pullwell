@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -48,30 +47,23 @@ func (s *dlLogins) load() {
 	}
 	s.done, s.recs = true, nil
 	s.path = loginsFile()
-	b, err := os.ReadFile(s.path)
-	if err != nil {
-		return
-	}
-	var d struct {
-		Logins []dlLoginRec `json:"logins"`
-	}
-	if json.Unmarshal(b, &d) != nil {
-		hLog("logins.json could not be read - starting with no saved logins")
-		_ = os.Rename(s.path, s.path+".bad")
-		return
-	}
-	s.recs = d.Logins
+	st := SafeLoad(s.path, func(b []byte) error {
+		var d struct {
+			Logins []dlLoginRec `json:"logins"`
+		}
+		if err := json.Unmarshal(b, &d); err != nil {
+			return err
+		}
+		s.recs = d.Logins
+		return nil
+	})
+	safeLoadLog(s.path, st)
+	s.done = st != LoadedUnreadable // held by another program: look again next time
 }
 
-func (s *dlLogins) save() error {
+func (s *dlLogins) save(clean bool) error {
 	b, _ := json.MarshalIndent(map[string]any{"logins": s.recs}, "", " ")
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
-		return err
-	}
-	if err := os.WriteFile(s.path+".tmp", b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(s.path+".tmp", s.path)
+	return safeWrite(s.path, b, 0o600, clean)
 }
 
 // dlLoginHost reads a site name from what the person typed: "example.com", "https://www.example.com/files" or "Example.com:8080".
@@ -80,7 +72,7 @@ func dlLoginHost(in string) (string, error) {
 	if strings.Contains(h, "://") {
 		u, err := url.Parse(h)
 		if err != nil {
-			return "", errors.New("that is not a website address")
+			return "", errors.New("That is not a website address.")
 		}
 		h = u.Hostname()
 	} else {
@@ -96,7 +88,7 @@ func dlLoginHost(in string) (string, error) {
 	}
 	h = strings.Trim(h, ".[]")
 	if h == "" || len(h) > 253 || strings.ContainsAny(h, " \t\r\n\\\"'<>") {
-		return "", errors.New("type the website, for example example.com")
+		return "", errors.New("Type the website, for example example.com.")
 	}
 	return h, nil
 }
@@ -107,14 +99,14 @@ func (s *dlLogins) set(host, user, pass string) error {
 		return err
 	}
 	if user == "" || len(user) > 200 || strings.ContainsAny(user, "\r\n:") {
-		return errors.New("type the user name (it cannot contain a colon)")
+		return errors.New("Type the user name (it cannot contain a colon).")
 	}
 	if len(pass) > 500 || strings.ContainsAny(pass, "\r\n") {
-		return errors.New("that password is not usable")
+		return errors.New("That password is not usable.")
 	}
 	sealed, err := dlSeal([]byte(pass))
 	if err != nil {
-		return errors.New("the password could not be stored safely: " + err.Error())
+		return errors.New("The password could not be stored safely: " + err.Error())
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -128,11 +120,11 @@ func (s *dlLogins) set(host, user, pass string) error {
 	}
 	if !found {
 		if len(s.recs) >= 500 {
-			return errors.New("too many saved logins (500 at most)")
+			return errors.New("Too many saved logins (500 at most).")
 		}
 		s.recs = append(s.recs, rec)
 	}
-	return s.save()
+	return s.save(found) // a replaced password is not left in the copy either
 }
 
 func (s *dlLogins) remove(host string) error {
@@ -150,7 +142,7 @@ func (s *dlLogins) remove(host string) error {
 		}
 	}
 	s.recs = out
-	return s.save()
+	return s.save(true) // a removed password is not left in the copy either
 }
 
 func (s *dlLogins) list() []dlLoginView {
@@ -168,7 +160,7 @@ func (s *dlLogins) list() []dlLoginView {
 // hostCovers says whether a login saved for site covers host: the site itself or any of its subdomains.
 func dlHostCovers(site, host string) bool {
 	host = strings.ToLower(host)
-	return host == site || strings.HasSuffix(host, "."+site)
+	return host == site || !strings.ContainsAny(host, ":%") && strings.HasSuffix(host, "."+site)
 }
 
 // auth returns the Authorization value and the site it belongs to for a link, or "" when nothing is saved for it.

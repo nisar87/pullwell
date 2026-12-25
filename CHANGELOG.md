@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.18.0 (2026-12-25)
+
+Failed downloads now say why and offer the fix, and nothing you downloaded, and no login, gets lost or sent to the
+wrong place.
+
+### Easier to use
+
+- **A failed download shows the reason in the list** and offers what helps: **Try again**, **Paste a new link…**,
+  **Add a login…**, **Change folder…** or **Start over…**. What is already downloaded is kept and moves along.
+- **Adding links:** a mistyped link no longer closes the box and loses your text, `www.example.com/file.zip` works without
+  `https://`, lines that cannot be used stay in the box, and the list scrolls to the new download.
+- **Options:** a folder you typed no longer disappears when you change another setting, and Folders, Queues and Logins bring
+  you back to Options.
+- **Connecting a browser** says when it worked, and the code lasts 10 minutes and renews itself.
+- **"Resume all in this queue"** on a queue that was not saved yet restarted the main queue. It now waits for you to save.
+- Clearer, shorter texts and one name for each thing: Queues, Find links, Finished, Failed.
+- Sizes are counted like in Windows Explorer everywhere (1 MB = 1024 KB).
+- Long menus stay under their title in a low window.
+- Urdu: many messages that were still in English are translated, and sizes, times, links and paths read in the right order.
+- Extension: page videos and the permission button come first in the popup (with the next version from the store).
+
+### Safety
+
+- **Logins stay with their website.** When a download link led on to another website, Pullwell also sent it the cookies
+  and the password of the first one. Now they go only to the website they were given for, and never from https to http.
+  This also holds when a download moves on to a mirror.
+- **An expired link no longer destroys the unfinished file.** Pressing Resume on an expired link could replace the part
+  already downloaded with the website's sign-in page and call it finished. Now the download stops, says why, and keeps
+  what you have. Give it a new link to continue, or choose **Start over…**.
+- **The download list and the settings cannot be wiped.** On a full disk the list could be saved as an empty file. It is
+  now written completely before it replaces the old one, and a copy of the last good version is kept and used if the file
+  is ever damaged.
+- **Downloads survive an outage.** They gave up after about 5 minutes without internet. Now they keep trying for up to 24
+  hours, and the count starts again whenever a download gets further. Resume tries a waiting download at once.
+- Links to a website that does not answer no longer hold up the downloads after them in the list.
+- Web videos: a sign-in page sent instead of a piece of the video is no longer saved into it. If a video site keeps its
+  playlist and its pieces on two names of its own (such as `play.` and `cdn.`) and wants the login on both, the download
+  can be refused for now; `www.` works.
+- Loading a saved list keeps finished downloads finished; "Resume all" used to download them all again.
+- Torrent files and lists larger than about 700 KB can be added.
+- "Show a finished download" could, now and then, show nothing or an older file.
+- A "finished" or "checksum" notification could, rarely, show the wrong name.
+- Uninstall, told to delete the list and settings too, could leave them behind when Windows still held a file. It now keeps
+  trying for 2 minutes.
+- A login you change or remove in Options is changed or removed at once for the downloads already in the list, and the old
+  one is also taken out of the backup copies.
+
 ## 0.17.4 (2026-12-03)
 
 - **Connections you choose are used.** A big file used to open 8 connections and add more only while the speed kept

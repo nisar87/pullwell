@@ -32,6 +32,11 @@ await js(`dlGrab()`); await sleep(200);
 await js(`document.querySelector('#gUrl').value = '${fx}/page/x'; document.querySelector('#gType').value = Object.keys(DL_TYPES)[0]; document.querySelector('#gFind').click()`); await sleep(1500);
 const found = await js(`[...document.querySelectorAll('.gSel')].length`);
 check('the grabber lists the files a page links to', found >= 2, found + ' found: ' + await js(`document.querySelector('#gOut').textContent.slice(0, 120)`));
+// the button counts the ticked files, and does nothing when none is ticked
+await js(`(() => { const a = document.querySelector('#gAll'); a.checked = false; a.onchange(); })()`);
+const gOff = await js(`document.querySelector('#gAdd').disabled`);
+await js(`(() => { const a = document.querySelector('#gAll'); a.checked = true; a.onchange(); })()`);
+check('Find links: the button says how many files and is off when none is ticked', gOff && await js(`!document.querySelector('#gAdd').disabled && document.querySelector('#gAdd').textContent`) === `Download ${found} files`, await js(`document.querySelector('#gAdd').textContent`));
 const n0 = (await items()).length;
 await js(`document.querySelector('#gAdd').click()`); await sleep(1000);
 check('and adds the chosen ones', (await items()).length >= n0 + 2, (await items()).length - n0);
@@ -39,11 +44,11 @@ check('and adds the chosen ones', (await items()).length >= n0 + 2, (await items
 const saved = await (await fetch(url + 'api/app', {method: 'POST', headers: H, body: '{"saveList":true}'})).json();
 const fs3 = await import('node:fs');
 const listText = saved.path && fs3.readFileSync(saved.path, 'utf8');
-check('Save the list writes a file in the download folder', !!listText && JSON.parse(listText).app === 'pullwell-downloads' && JSON.parse(listText).items.length === (await items()).length, saved.path || saved.error);
+check('Save list writes a file in the download folder', !!listText && JSON.parse(listText).app === 'pullwell-downloads' && JSON.parse(listText).items.length === (await items()).length, saved.path || saved.error);
 await call({action: 'remove', id: (await items())[0].id});
 const before = (await items()).length;
 const imp = await call({action: 'import', text: listText});
-check('Load a list adds back what is missing and skips what is there', imp.imported === 1 && (await items()).length === before + 1, JSON.stringify(imp));
+check('Load list adds back what is missing and skips what is there', imp.imported === 1 && (await items()).length === before + 1, JSON.stringify(imp));
 // properties: connections and mirrors are saved
 const paused = (await items()).find(v => v.state === 'paused');
 await js(`dlProps(${JSON.stringify(paused.id)})`); await sleep(300);
@@ -61,9 +66,28 @@ pv = (await items()).find(v => v.id === paused.id);
 check('a download in a queue outside its hours waits', pv.state === 'queued' && pv.queue === night.id, pv.state + ' ' + (pv.note || ''));
 await js(`render()`); await sleep(200);
 check('the sidebar lists the queue', /Night/.test(await js('document.querySelector("#side").textContent')));
+// a queue that is not saved yet has no id, and an empty id means the main queue: its start button must do nothing
+await js(`dlQueues()`); await sleep(200);
+await js(`document.querySelector('[data-q=add]').click()`); await sleep(200);
+const qBtns = await js(`[...document.querySelectorAll('#dlDlg [data-q=start]')].map(b => ({id: b.dataset.id, off: b.disabled, title: b.title}))`);
+check('a new queue can be started only after it is saved', qBtns.length === 2 && qBtns.every(b => b.id ? !b.off : b.off && b.title === 'Save the queue first'), JSON.stringify(qBtns));
+await js('dlClose()');
+// the dialogs opened from Options go back to the page they came from; from elsewhere they close
+const back = {};
+for (const [tab, dm, btn] of [['schedule', 'queues', 'dlCancel'], ['schedule', 'queues', 'qSave'], ['general', 'folders', 'dlCancel'], ['general', 'folders', 'fSave'], ['connection', 'logins', 'dlCancel']]) {
+  await js(`showOptions('${tab}')`); await sleep(200);
+  const has = await js(`(() => { const b = document.querySelector('.opt [data-dm=${dm}]'); if (b) b.click(); return !!b; })()`); await sleep(500);
+  if (!has) { back[dm + ' ' + btn] = 'no button on ' + tab; continue; }
+  await js(`document.querySelector('#${btn}').click()`); await sleep(900);
+  back[dm + ' ' + btn] = await js(`(document.querySelector('.opt nav [aria-selected=true]') || {dataset: {}}).dataset.opt || ''`) === tab;
+}
+await js('dlClose()');
+check('Queues, Folders and Logins go back to Options when opened from there', Object.values(back).every(v => v === true), JSON.stringify(back));
+await js('dlQueues()'); await sleep(200); await js(`document.querySelector('#dlDlg #dlCancel').click()`); await sleep(200);
+check('and just close when opened from the menu', await js(`!document.querySelector('#dlDlg')`));
 // open when finished (from the file info dialog), move, check a checksum later
 await js(`addDialog('${fx}/file/150KB')`); await sleep(200); await js(`document.querySelector('#addOk').click()`); await sleep(1500);
-check('the file info dialog offers "Open it when it has finished"', await js('!!document.querySelector("#dlOpenDone")'));
+check('the file info dialog offers "Open when finished"', await js('!!document.querySelector("#dlOpenDone")'));
 await js(`document.querySelector('#dlOpenDone').checked = true; document.querySelector('#dlGo').click()`); await sleep(2500);
 let od = (await items()).find(v => v.url.endsWith('/file/150KB'));
 check('it is saved with the download', od && od.openDone === true, od && od.openDone);
@@ -79,13 +103,13 @@ const crypto = await import('node:crypto');
 const hsum = crypto.createHash('sha256').update(fs4.readFileSync(od.path)).digest('hex');
 await js(`checksumBox(DL.items.find(v => v.url.endsWith('/file/150KB')))`); await sleep(200);
 await js(`document.querySelector('#ibVal').value = '${hsum}'; document.querySelector('#ibYes').click()`); await sleep(1500);
-check('Check the checksum confirms a right one', (await items()).find(v => v.id === od.id).verify === 'ok');
+check('Verify checksum confirms a right one', (await items()).find(v => v.id === od.id).verify === 'ok');
 await js(`checksumBox(DL.items.find(v => v.url.endsWith('/file/150KB')))`); await sleep(200);
 await js(`document.querySelector('#ibVal').value = '${'0'.repeat(64)}'; document.querySelector('#ibYes').click()`); await sleep(1500);
 check('and flags a wrong one', (await items()).find(v => v.id === od.id).verify === 'bad');
-// a download the browser handed over: the "Download file info" box, with the browser's name and details
+// a download the browser handed over: the "New download" box, with the browser's name and details
 await js(`openAsk({url: '${fx}/file/70KB', name: 'from-browser.bin', header: {Referer: 'https://site.example/', 'User-Agent': 'TestBrowser'}})`); await sleep(1500);
-check('a browser download opens the Download file info box', await js(`!!document.querySelector('#dlName') && document.querySelector('#dlName').value === 'from-browser.bin'`));
+check('a browser download opens the New download box', await js(`!!document.querySelector('#dlName') && document.querySelector('#dlName').value === 'from-browser.bin'`));
 check('and nothing was added yet', !(await items()).some(v => v.url.endsWith('/file/70KB')));
 await js(`document.querySelector('#dlGo').click()`); await sleep(2000);
 const fromBr = (await items()).find(v => v.url.endsWith('/file/70KB'));

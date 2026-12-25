@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
+	"errors"
 	"fmt"
 	"math/rand"
 	"net"
@@ -455,6 +456,11 @@ func TestHLSChangedPlaylistStartsOver(t *testing.T) {
 	os.WriteFile(hlsSegPath(hlsDir(path), 0), []byte("old junk"), 0o644)
 	os.WriteFile(hlsStatePath(path), []byte(`{"v":1,"digest":"other","n":6}`), 0o644)
 	tk, err := hlsRun(t, env, s1.URL+"/v/index.m3u8", path)
+	if !errors.Is(err, errDlChanged) || !hlsHeld(hlsDir(path)) { // finished parts are not thrown away without asking
+		t.Fatalf("err=%v, parts kept: %v", err, hlsHeld(hlsDir(path)))
+	}
+	(&dlEntry{dlItem: dlItem{Path: path}}).dropPartial() // what "Start over" does
+	tk, err = hlsRun(t, env, s1.URL+"/v/index.m3u8", path)
 	checkHLS(t, s1, tk, err, path)
 }
 

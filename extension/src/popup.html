@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{NAME}}</title><link rel="stylesheet" href="popup.css"></head>
 <body>
-<header><h1><span class="logo" aria-hidden="true"></span> {{NAME}} Downloads</h1><span class="header-note">Downloads, handled.</span></header>
+<header><h1><span class="logo" aria-hidden="true"></span> {{NAME}} Downloads</h1></header>
 <main>
 <div id="v-loading" class="v loading-view"><span class="spinner" aria-hidden="true"></span><p role="status">Connecting…</p></div>
 <div id="v-down" class="v" hidden>
@@ -12,7 +12,7 @@
 </div>
 <div id="v-off" class="v" hidden>
   <div class="state-icon offline" aria-hidden="true">Ⅱ</div>
-  <p><b>{{NAME}} is not taking downloads.</b></p><p class="m">Open {{NAME}} and try again. Until then your browser downloads files as usual.</p>
+  <p><b>Downloads are turned off in {{NAME}}.</b></p><p class="m">Open {{NAME}} and try again. Until then your browser downloads files as usual.</p>
   <button id="retry2">Try again</button>
 </div>
 <div id="v-pair" class="v" hidden>
@@ -24,16 +24,18 @@
 </div>
 <div id="v-on" class="v" hidden>
   <p id="stat" class="connection-status" role="status"></p>
+  <div id="media" hidden><label class="m">Videos on this page</label><div id="mlist"></div></div>
+  <div id="perm" hidden><p class="m">To download from sites where you are signed in, {{NAME}} needs your sign-in cookie for that link.</p><button id="grant">Allow for all sites</button></div>
   <label class="row"><input type="checkbox" id="on"> Send big downloads to {{NAME}}</label>
   <p class="m" id="min"></p>
   <label class="row"><input type="checkbox" id="vbtn"> Show a download button on videos</label>
-  <p class="m">Needs “Allow for all sites” below. Reload a page after changing this.</p>
+  <p class="m">Needs “Allow for all sites”. Reload a page after changing this.</p>
+  <details><summary>More</summary>
   <label class="m field-label" for="ign">Keep these sites in the browser (one per line)</label>
   <textarea id="ign" rows="3" spellcheck="false" placeholder="example.com"></textarea>
-  <label class="m field-label" for="typ">Always send these file types, whatever their size (for example pdf, epub)</label>
+  <label class="m field-label" for="typ">Always send these file types</label>
   <textarea id="typ" rows="2" spellcheck="false" placeholder="pdf, epub"></textarea>
-  <div id="perm" hidden><p class="m">To download files from sites where you are signed in, {{NAME}} needs to pass your sign-in cookie for that link along.</p><button id="grant">Allow for all sites</button></div>
-  <div id="media" hidden><label class="m">Videos on this page</label><div id="mlist"></div></div>
+  </details>
   <button id="unpair" class="link">Disconnect</button>
 </div>
 </main>

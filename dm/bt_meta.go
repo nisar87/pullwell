@@ -24,7 +24,7 @@ type bdec struct {
 	depth int
 }
 
-var errBencode = errors.New("the torrent data is damaged")
+var errBencode = errors.New("The torrent data is damaged.")
 
 func bdecode(b []byte) (any, error) {
 	d := &bdec{b: b}
@@ -183,7 +183,7 @@ func topInfoRaw(b []byte) ([]byte, error) {
 			return b[start:d.i], nil
 		}
 	}
-	return nil, errors.New("this is not a torrent file (no info section)")
+	return nil, errors.New("This is not a torrent file (no info section).")
 }
 
 // ---- torrent files -----------------------------------------------------------------------------------------------------
@@ -240,7 +240,7 @@ func btParseInfo(raw []byte) (*btMeta, error) {
 	}
 	m := &btMeta{Raw: raw, InfoHash: sha1.Sum(raw), PieceLen: btInt(info, "piece length"), Hashes: []byte(btStr(info, "pieces")), Private: btInt(info, "private") == 1}
 	if m.PieceLen < 16<<10 || m.PieceLen > 128<<20 || len(m.Hashes) == 0 || len(m.Hashes)%20 != 0 || len(m.Hashes)/20 > 1<<21 {
-		return nil, errors.New("the torrent has an unusable piece size")
+		return nil, errors.New("The torrent has an unusable piece size.")
 	}
 	name := btStr(info, "name.utf-8")
 	if name == "" {
@@ -254,7 +254,7 @@ func btParseInfo(raw []byte) (*btMeta, error) {
 	if fl, ok := info["files"].([]any); ok {
 		m.Multi = true
 		if len(fl) == 0 || len(fl) > 50000 {
-			return nil, errors.New("the torrent has no files or too many")
+			return nil, errors.New("The torrent has no files or too many.")
 		}
 		var off int64
 		for _, e := range fl {
@@ -275,7 +275,7 @@ func btParseInfo(raw []byte) (*btMeta, error) {
 				s, _ := p.(string)
 				c, ok := btSafePart(s)
 				if !ok {
-					return nil, errors.New("the torrent has a file with an unsafe name")
+					return nil, errors.New("The torrent has a file with an unsafe name.")
 				}
 				parts = append(parts, c)
 			}
@@ -293,13 +293,13 @@ func btParseInfo(raw []byte) (*btMeta, error) {
 	} else {
 		ln := btInt(info, "length")
 		if ln <= 0 {
-			return nil, errors.New("the torrent has no length")
+			return nil, errors.New("The torrent has no length.")
 		}
 		m.Files = []btFile{{Path: []string{m.Name}, Length: ln}}
 		m.Total = ln
 	}
 	if m.Total <= 0 || (m.Total+m.PieceLen-1)/m.PieceLen != int64(m.pieces()) {
-		return nil, errors.New("the torrent's size and piece list do not match")
+		return nil, errors.New("The torrent's size and piece list do not match.")
 	}
 	return m, nil
 }
@@ -368,7 +368,7 @@ type btMagnet struct {
 func btParseMagnet(s string) (*btMagnet, error) {
 	u, err := url.Parse(strings.TrimSpace(s))
 	if err != nil || !strings.EqualFold(u.Scheme, "magnet") {
-		return nil, errors.New("that is not a magnet link")
+		return nil, errors.New("That is not a magnet link.")
 	}
 	q := u.Query()
 	m := &btMagnet{Name: q.Get("dn")}
@@ -383,21 +383,21 @@ func btParseMagnet(s string) (*btMagnet, error) {
 		case 40:
 			b, err := hex.DecodeString(h)
 			if err != nil {
-				return nil, errors.New("the magnet link has a damaged hash")
+				return nil, errors.New("The magnet link has a damaged hash.")
 			}
 			copy(m.Hash[:], b)
 			found = true
 		case 32:
 			b, err := base32.StdEncoding.DecodeString(strings.ToUpper(h))
 			if err != nil || len(b) != 20 {
-				return nil, errors.New("the magnet link has a damaged hash")
+				return nil, errors.New("The magnet link has a damaged hash.")
 			}
 			copy(m.Hash[:], b)
 			found = true
 		}
 	}
 	if !found {
-		return nil, errors.New("the magnet link has no torrent hash (BitTorrent v1)")
+		return nil, errors.New("The magnet link has no torrent hash (BitTorrent v1).")
 	}
 	for _, t := range q["tr"] {
 		if len(m.Trackers) < 24 && t != "" {
@@ -451,13 +451,13 @@ func btNoCollisions(files []btFile) error {
 	for _, f := range files {
 		key := strings.ToLower(strings.Join(f.Path, "/"))
 		if paths[key] || dirs[key] {
-			return errors.New("the torrent has two files with the same name or place: " + strings.Join(f.Path, "/"))
+			return errors.New("The torrent has two files with the same name or place: " + strings.Join(f.Path, "/"))
 		}
 		paths[key] = true
 		for i := 1; i < len(f.Path); i++ {
 			d := strings.ToLower(strings.Join(f.Path[:i], "/"))
 			if paths[d] {
-				return errors.New("the torrent has a file that is also a folder: " + strings.Join(f.Path[:i], "/"))
+				return errors.New("The torrent has a file that is also a folder: " + strings.Join(f.Path[:i], "/"))
 			}
 			dirs[d] = true
 		}

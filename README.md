@@ -77,7 +77,7 @@ If you loaded the extension before 0.14.0, load the new zip once (it asks for th
 | --- | --- |
 | ![Progress of one download](docs/screenshots/progress.png) | ![Separate progress window](docs/superpowers/evidence/2026-11-12/popout-light.png) |
 | ![Options](docs/screenshots/options.png) | ![Dark mode](docs/screenshots/main-dark.png) |
-| ![Add a download](docs/screenshots/new-download.png) | ![Scheduler and queues](docs/screenshots/scheduler.png) |
+| ![Add a download](docs/screenshots/new-download.png) | ![Queues](docs/screenshots/scheduler.png) |
 
 The previews use sample downloads and local test files from `scripts/dmtest/fixtures.py`.
 

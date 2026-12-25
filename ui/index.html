@@ -33,16 +33,16 @@
     <button class="tbtn quiet" data-tb="stopall" title="Pause every download" disabled><svg viewBox="0 0 24 24"><path d="M5 6v12M10 6v12M15 6v12M20 6v12"/></svg><span>Pause all</span></button>
     <button class="tbtn quiet" data-tb="delfin" title="Remove all finished downloads from the list (the files stay)" disabled><svg viewBox="0 0 24 24"><path d="M5 12.5l4 4L19 6.5"/><path d="M4 20h16"/></svg><span>Clear finished</span></button>
     <span class="sp"></span>
-    <button class="tbtn quiet" data-tb="queues" title="Queues and their hours"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Scheduler</span></button>
-    <button class="tbtn quiet" data-tb="grab" title="Find the files a web page links to"><svg viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg><span>Grab links</span></button>
-    <button class="tbtn quiet" data-tb="opts" title="Options"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Options</span></button>
+    <button class="tbtn quiet" data-tb="queues" title="Queues and their hours"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Queues</span></button>
+    <button class="tbtn quiet" data-tb="grab" title="Find the files a web page links to"><svg viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg><span>Find links</span></button>
+    <button class="tbtn quiet" data-tb="opts" title="Options"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Options</span></button>
   </div>
   <div id="banner"></div>
   <div class="body">
     <nav class="side" id="side" aria-label="Categories"></nav>
     <main class="workspace" id="main" tabindex="-1" aria-busy="true">
     <div class="workspace-head">
-      <div class="view-context"><div class="view-heading"><h1 id="viewTitle">All downloads</h1><span id="viewCount" class="count-badge">0</span></div><p id="viewHint">Your files, moving in the right direction.</p></div>
+      <div class="view-context"><div class="view-heading"><h1 id="viewTitle">All downloads</h1><span id="viewCount" class="count-badge">0</span></div><p id="viewHint" hidden></p></div>
       <div class="workspace-actions"><div id="transferSummary" class="transfer-summary"></div><button class="iconbtn" id="densityToggle" aria-label="Compact" aria-pressed="false" title="Compact"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/></svg></button><button class="iconbtn" id="viewOptions" aria-label="View options" title="View options" aria-haspopup="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button></div>
     </div>
     <section class="list" id="list" aria-label="Downloads">

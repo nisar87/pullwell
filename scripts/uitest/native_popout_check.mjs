@@ -80,7 +80,10 @@ try{
  await first.click('#progressClose',true);
  check('header Close destroys the remaining progress window',await until(async()=>(await forId(ids[0])).length===0));
  check('no native progress script errors',errors.length===0,errors.join('; '));
-}catch(error){results.push({name:'native pop-out sequence',pass:false,error:error.stack});console.log('FAIL native pop-out sequence: '+error.stack);}
+}catch(error){
+ // what the page looks like, to tell a click that missed from a window that was not made
+ if(connections[0])console.log('page: '+await connections[0].js(`JSON.stringify({dialog:!!document.querySelector('#dlDlg'),progress:!!document.querySelector('#pgGrid'),focus:document.hasFocus(),hidden:document.hidden,active:document.activeElement?.id,zoom:document.documentElement.style.cssText,host:APP.host,size:[innerWidth,innerHeight],button:(()=>{const e=document.querySelector('#pgPopOut');if(!e)return null;const r=e.getBoundingClientRect(),h=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return [r.left,r.top,r.width,r.height,h&&(h.closest('button')?.id||h.id||h.tagName)];})()})`).catch(e=>e.message));
+ results.push({name:'native pop-out sequence',pass:false,error:error.stack});console.log('FAIL native pop-out sequence: '+error.stack);}
 finally{
  for(const connection of connections)connection.ws.close();
  for(const id of ids){try{if(await item(id))await call({action:'remove',id,deleteFiles:true});}catch(error){errors.push('Cleanup: '+error.message);}}

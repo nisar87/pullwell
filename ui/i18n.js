@@ -27,28 +27,39 @@
       const parts = key.split(/(\{\d+\})/);
       let src = '', n = 0;
       for (const p of parts) src += /^\{\d+\}$/.test(p) ? (n++, '([\\s\\S]*?)') : p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      d.pats.push({re: new RegExp('^' + src + '$'), to: v, n, len: key.length});
+      d.pats.push({re: new RegExp('^' + src + '$'), to: v, n, len: key.length, dot: key.includes(' · ')});
     }
     d.pats.sort((a, b) => b.len - a.len);
   }
+  // CSS lets a line take its direction from its first letters: a sentence that begins with a name in Latin letters is
+  // marked as right-to-left
   function tx(s) {
+    const r = tx0(s);
+    return rtl && r !== null && /^[^A-Za-z\u0590-\u08ff]*[A-Za-z]/.test(r) && /[\u0590-\u08ff]/.test(r) ? '\u200f' + r : r;
+  }
+  function tx0(s) {
     if (!dict) return null;
     const k = norm(s);
     if (!k) return null;
     const r = tx1(k);
-    if (r !== null || !k.includes(' · ')) return r;
-    // "3 peers · Queue: Night": each part on its own; and a text of several sentences: each sentence on its own
-    const join = (list, sep) => { let any = false; const parts = list.map(x => { const t = tx1(x); if (t !== null) any = true; return t === null ? x : t; }); return any ? parts.join(sep) : null; };
+    if (r !== null) return r;
+    // "3 peers · Queue: Night": each part on its own; and a text of several sentences: each sentence on its own, but only
+    // when all of them can be translated (half a warning in another language is worse than none)
+    const join = (list, sep, all) => { const t = list.map(x => all ? tx1(x) : one(x)); return (all ? t.includes(null) : t.every(x => x === null)) ? null : t.map((x, i) => x === null ? list[i] : x).join(sep); };
+    const sentences = x => { const s = x.split(/(?<=[.?!])\s+/); return s.length > 1 ? join(s, ' ', true) : null; };
+    const one = x => { const r1 = tx1(x); return r1 !== null ? r1 : sentences(x); };
     if (k.includes(' · ')) { const r2 = join(k.split(' · '), ' · '); if (r2 !== null) return r2; }
-    const sen = k.split(/(?<=[.?!])\s+/);
-    return sen.length > 1 ? join(sen, ' ') : null;
+    return sentences(k);
   }
   function tx1(k) {
     const hit = dict.exact.get(k);
     if (hit !== undefined) return hit;
     for (const p of dict.pats) {
       const m = p.re.exec(k);
-      if (m) return p.to.replace(/\{(\d+)\}/g, (_, i) => { const v = m[+i + 1]; if (v === undefined) return ''; const t = dict.exact.get(norm(v)); return t !== undefined ? t : isolate(v); });
+      // a value that spans the " · " of a joined text is several texts: tx0 takes them one by one
+      if (m && !(k.includes(' · ') && !p.dot && m.slice(1).some(v => v.includes(' · ')))) return p.to.replace(/\{(\d+)\}/g, (_, i) => { const v = m[+i + 1]; if (v === undefined) return ''; const t = dict.exact.get(norm(v)); if (t !== undefined) return t;
+        const whole = /\s.*[.?!\]]$/.test(v) ? tx0(v) : null;   // "Problem: The website is busy. ...": the value is a sentence of its own
+        return whole !== null ? whole : isolate(v); });
     }
     return null;
   }

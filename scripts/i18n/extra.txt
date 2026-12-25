@@ -12,7 +12,7 @@ Finished {0}
 Finished: {0}
 Finished ({0})
 Mirrors: {0}
-Connections per line: {0}
+Connections: {0}
 Moved to queue "{0}"
 Added from {0}
 {0} added
@@ -42,14 +42,14 @@ Download {0} files again?
 Delete {0} downloads?
 The file was not found on the website. The link may be old.
 The file on the website changed while it was downloading. Start it again.
-The website refused the download (it may need you to sign in, or the link expired). Open the page in your browser and add the link again.
+The website refused the download. You may need to sign in, or the link has expired. [HTTP {0}]
 The website is busy or limits downloads. {0} will try again.
 Waiting for an internet connection.
-Not enough free space for this file ({0}; {1} keeps 32 MB spare). Free some space or choose another folder, then press Resume.
-The disk is full. Free some space and press Resume.
-{0} cannot write to the download folder. Choose another folder in the Downloads settings.
-The file name or the folder path is too long for Windows. Choose a shorter folder, or rename the download in its Properties.
-The download folder is not there any more (a removed drive, or a deleted folder). Choose another folder in the Downloads settings, or reconnect the drive and press Resume.
+Not enough free space for this file ({0}; {1} keeps 32 MB spare). Free some space and choose Try again, or choose another folder.
+The disk is full. Free some space and choose Try again, or choose another folder.
+{0} cannot save to this folder. Choose another folder.
+The file name or folder path is too long for Windows. Choose a folder with a shorter path, or rename the download.
+The download folder is missing. Reconnect the drive and choose Try again, or choose another folder.
 The website address could not be found. Check the link, or your DNS.
 The website refused the connection.
 The website did not answer in time.
@@ -58,20 +58,171 @@ The connection is not reaching the internet.
 The download could not continue.
 Checksum does not match
 A file with this name is already in the folder, so this download was skipped.
-This site does not allow splitting the file, so one connection is used
-This site only accepts one connection address (learned earlier), so one line is used
-A line was left out: this site only accepts the file from one address
+This site allows only one connection per file.
+This site accepts the file from one address only.
 Trying another address
 The command after the download ran
-Torrents are switched off in the download settings.
+Torrents are turned off. Turn them on in Options, Torrents.
 Torrent added
 No release found on GitHub. The project may still be private.
 Could not reach GitHub.
 Could not read the release information.
-The download manager is off. Turn it on in Settings.
+Downloads are turned off.
 Download finished
 Download needs attention
 Downloads continue
 Downloads finished
 The PC is going to sleep.
 Computer
+{0} chosen
+Problem: {0}
+Problem: The website refused the download. You may need to sign in, or the link has expired. [HTTP {0}]
+Problem: {0} cannot save to this folder. Choose another folder.
+Problem: Not enough free space for this file ({0}; {1} keeps 32 MB spare). Free some space and choose Try again, or choose another folder.
+The website's security certificate is not trusted, so {0} stopped. Open the link in your browser to see why.
+{0} download is paused and continues the next time you start {1}.
+{0} downloads are paused and continue the next time you start {1}.
+{0} starts in the notification area when you sign in, so browser downloads are caught right away.
+Paste a new link for the same file. What is already downloaded is kept.
+Save this download in another folder. The part already downloaded moves with it.
+Folder changed. The part already downloaded was not found, so the download starts over.
+Folder changed to {0}
+Link changed to {0}
+Moved to {0}
+Renamed to {0}
+Name set to {0}
+Download {0} file
+Download {0} files
+✓ {0} is connected.
+Big downloads now come to {0}.
+Downloads that fail appear here.
+Paste at least one link.
+Too many links at once (500 at most).
+None of these links can be downloaded.
+Only http, https, ftp and magnet links work.
+A magnet link cannot be used here.
+That is not a valid link.
+The file is not there.
+The file was moved or deleted.
+The file is not there any more (moved or deleted).
+No internet connection is available right now.
+No internet connection found.
+The checksum should be letters a-f and digits only.
+The checksum has the wrong length (MD5, SHA-1, SHA-256 or SHA-512).
+Paste an MD5, SHA-1, SHA-256 or SHA-512 checksum.
+Only a finished download can be checked.
+Only a finished file can be moved.
+The list is full (5000 downloads): clear the finished ones first.
+Still pausing, try again in a second.
+Download not found.
+That queue does not exist.
+This download is already finished.
+Pause the download first, then change its link.
+Pause the download first, then change its folder.
+This download is being moved to another folder, try again in a moment.
+Cannot create that folder: {0}
+Could not make that folder: {0}
+{0} cannot write into that folder: {1}
+Could not move the file: {0}
+Could not move the part already downloaded: {0}
+Could not rename the file: {0}
+Folder for {0}: {1}
+That is not a usable file name.
+A torrent keeps the names inside it.
+There is already a file called "{0}" in that folder.
+The download has started; rename it when it is finished.
+The pattern makes more than 500 links.
+The pattern {0} is not valid (or makes more than 500 links).
+The file is empty.
+That is not a download list.
+No links found in that file.
+There are no downloads in that file.
+Too many entries in that file (2000 at most).
+That is not a usable .torrent file.
+Choose at least one file.
+The files of this torrent are not known yet.
+That is not a website address.
+Type the website, for example example.com.
+Type the user name (it cannot contain a colon).
+That password is not usable.
+Too many saved logins (500 at most).
+The file on the website has changed, so this download cannot continue. The part you have is kept. Choose Start over to get the new file.
+The link has expired or needs you to sign in: the website sent a web page instead of the file. The part you have is kept. Get a new link from the website, then choose Paste a new link.
+The website does not let this download continue right now. The part you have is kept. Try again later, or choose Start over.
+Started over
+Pause the download first, then start it over.
+Another program is using the unfinished file, try again in a moment.
+Trying again at {0}
+{0} Pullwell kept trying for 24 hours and stopped. Choose Try again to go on.
+The file is not in the download folder
+{0} (limit {1})
+This line could not be used.
+These {0} lines could not be used.
+{0} added.
+{0} already in your list.
+Only http, https and ftp links work here.
+This folder is inside the download's own folder. Choose another folder.
+A torrent checks its files by itself: press Resume.
+The website answered {0}.
+Problem: The website answered {0}.
+The link leads to an address inside your own network, so {0} did not open it.
+The link leads to an address inside your own network.
+The download stopped before the file was complete.
+The torrent data is damaged.
+This is not a torrent file (no info section).
+The torrent has an unusable piece size.
+The torrent has no files or too many.
+The torrent has a file with an unsafe name.
+The torrent has no length.
+The torrent's size and piece list do not match.
+That is not a magnet link.
+The magnet link has a damaged hash.
+The magnet link has no torrent hash (BitTorrent v1).
+The torrent has two files with the same name or place: {0}
+The torrent has a file that is also a folder: {0}
+There is not enough space on the disk for this torrent.
+Torrent not found.
+The list of files does not match.
+This is a live stream (it has no end). {0} only downloads recorded videos.
+This stream has several periods (for example ads in between). {0} cannot download that yet.
+The video description lists no picture or sound that {0} can download.
+This stream is copy-protected. {0} cannot download it.
+The video description has no content.
+The stream has too many parts.
+This stream has too many parts.
+The stream's part list cannot be read.
+The video description has no parts.
+This is not a video playlist.
+The video playlist lists no video.
+A part of the stream is unusually large.
+The video playlist is not what it should be.
+The sound playlist is not what it should be.
+The video playlist has no parts.
+The stream points to a link that is not a web address.
+The file's place is not known.
+Encrypted FTP (ftps://) is not supported yet. Use an http or https link, or plain ftp://.
+The FTP server refused the login. It may need a user name and password: use Add with options.
+That FTP link is a folder, not a file.
+The password could not be stored safely: {0}
+That is not a Metalink file.
+The Metalink file lists no files.
+The Metalink file lists too many files (100 at most).
+The Metalink file has no web or FTP addresses to download from.
+The Metalink file is too large.
+None of the files in the Metalink file could be added.
+Proxies of the kind "{0}" are not supported. Use http or socks5.
+Could not reach github.com: {0}
+Windows uses no proxy.
+Windows uses an automatic proxy setup script, which {0} cannot read. If downloads fail, type the proxy below.
+The connection stopped sending data.
+Switching to the mirror {0}
+The command after the download failed: {0}
+The website sent the wrong part of the file.
+This mirror address cannot be used: {0}
+The download list was damaged
+The last good copy was loaded. The newest changes may be missing.
+There is no good copy, so the list starts empty. The damaged file was kept.
+The download list could not be saved
+The disk may be full, or another program holds the file. {0} keeps trying.
+The PC shuts down in one minute. Open {0} to cancel.
+{0} may be damaged or not the file you expected.

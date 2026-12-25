@@ -170,7 +170,8 @@ func openProgressWindow(id string, args uintptr) {
 		return
 	}
 	var userInitiated int32
-	if failed(comCall(args, progressUserGesture, uintptr(unsafe.Pointer(&userInitiated)))) || userInitiated == 0 {
+	if hr := comCall(args, progressUserGesture, uintptr(unsafe.Pointer(&userInitiated))); failed(hr) || userInitiated == 0 {
+		logf("progress window: the request did not come from a click (0x%08x)", uint32(hr))
 		return
 	}
 	if w := progressWindows[id]; w != nil && !w.closed && !w.closing {

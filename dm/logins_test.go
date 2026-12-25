@@ -128,3 +128,106 @@ func TestSavedLoginIsNotSentToAnotherSite(t *testing.T) {
 		t.Fatal("a typed login must keep working")
 	}
 }
+
+// A login saved after the download failed is used when it is started again, by the same rule as when it is added.
+func TestLoginSavedLaterIsUsedOnResume(t *testing.T) {
+	data := strings.Repeat("secret", 50000)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if u, p, ok := r.BasicAuth(); !ok || u != "ann" || p != "pw" {
+			http.Error(w, "no", 401)
+			return
+		}
+		http.ServeContent(w, r, "s.bin", time.Unix(1e9, 0), strings.NewReader(data))
+	}))
+	defer srv.Close()
+	m := newTestMgr(t, newSimEnv(newSimLine("A", "127.0.0.1", 0)))
+	var ids []string
+	for _, n := range []string{"/a.bin", "/b.bin", "/c.bin"} {
+		ids = append(ids, addOne(t, m, srv.URL+n))
+	}
+	for _, id := range ids {
+		if v := waitState(t, m, id, "error", 20*time.Second); v.Fix != "login" {
+			t.Fatalf("fix %q", v.Fix)
+		}
+	}
+	if _, err := m.handle(dlReq{Action: "loginSet", Host: "127.0.0.1", dlAdd: dlAdd{User: "ann", Pass: "pw"}}); err != nil {
+		t.Fatal(err)
+	}
+	// one download, the whole queue, everything
+	for i, r := range []dlReq{{Action: "retry", ID: ids[0]}, {Action: "startQueue"}} {
+		if _, err := m.handle(r); err != nil {
+			t.Fatal(err)
+		}
+		waitState(t, m, ids[i], "done", 20*time.Second)
+	}
+	waitState(t, m, ids[2], "done", 20*time.Second)
+}
+
+func TestResumeNeverReplacesALoginOrGivesItToAnotherSite(t *testing.T) {
+	m := newTestMgr(t, newSimEnv())
+	if err := savedLogins.set("example.com", "saved", "x"); err != nil {
+		t.Fatal(err)
+	}
+	add := func(link string, h map[string]string) *dlEntry {
+		e := &dlEntry{}
+		e.ID, e.URL, e.Header, e.State = link, link, h, "error"
+		m.mu.Lock()
+		m.cfg.MaxActive = 0
+		m.items = append(m.items, e)
+		m.mu.Unlock()
+		return e
+	}
+	sent := add("https://example.com/browser", map[string]string{"authorization": "Bearer from-the-browser", "Cookie": "a=b"})
+	other := add("https://notexample.com/f", nil)
+	sub := add("https://dl.example.com/f", map[string]string{"Cookie": "a=b"})
+	for _, e := range []*dlEntry{sent, other, sub} {
+		if err := m.resume(e.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if sent.Header["authorization"] != "Bearer from-the-browser" || sent.Header["Authorization"] != "" || sent.Header["Cookie"] != "a=b" {
+		t.Error("the login the browser sent was changed")
+	}
+	if len(other.Header) != 0 {
+		t.Error("another site got the login")
+	}
+	if sub.Header["Authorization"] != dlBasicAuth("saved", "x") || sub.Header[authScopeKey] != "https://example.com" || sub.Header["Cookie"] != "a=b" {
+		t.Error("the site's subdomain did not get the login, or lost its cookie")
+	}
+	for _, e := range []*dlEntry{sent, other, sub} {
+		for _, l := range e.Log {
+			if strings.Contains(l.S, "Basic") || strings.Contains(l.S, "saved") || strings.Contains(l.S, "a=b") {
+				t.Errorf("a login or cookie is in the history: %s", l.S)
+			}
+		}
+	}
+}
+
+func TestAChangedOrRemovedSavedLoginIsFollowedOnResume(t *testing.T) {
+	newTestMgr(t, newSimEnv())
+	if err := savedLogins.set("example.com", "saved", "old"); err != nil {
+		t.Fatal(err)
+	}
+	before := dlWithSavedLogin("https://example.com/f", map[string]string{"Cookie": "a=b"})
+	e := &dlEntry{}
+	e.URL, e.Header = "https://example.com/f", before
+	if err := savedLogins.set("example.com", "saved", "new"); err != nil {
+		t.Fatal(err)
+	}
+	e.useSavedLogin()
+	if e.Header["Authorization"] != dlBasicAuth("saved", "new") || e.Header[authScopeKey] != "https://example.com" || e.Header["Cookie"] != "a=b" {
+		t.Fatal("the changed login was not used")
+	}
+	if before["Authorization"] != dlBasicAuth("saved", "old") {
+		t.Fatal("the header map in use by a running download was changed")
+	}
+	if err := savedLogins.remove("example.com"); err != nil {
+		t.Fatal(err)
+	}
+	e.useSavedLogin()
+	if e.Header["Authorization"] != "" || e.Header[authScopeKey] != "" || e.Header["Cookie"] != "a=b" {
+		t.Fatal("a removed login is still used")
+	}
+}

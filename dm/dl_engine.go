@@ -49,9 +49,10 @@ type dlSpec struct {
 	MaxPerLine int
 	Fixed      bool // the person chose the number of connections for this download: open all of them, and do not tune it
 	// Pick chooses the final path once the server has told us the file name (used when Path is empty).
-	Overwrite bool // replace a file that has the final name
-	MaxHeight int  // streams: the tallest picture wanted, in pixels (0 = the best there is)
-	NoPrivate bool // links that lead into the local network are refused even if typed (links sent by a web page)
+	Overwrite bool   // replace a file that has the final name
+	MaxHeight int    // streams: the tallest picture wanted, in pixels (0 = the best there is)
+	Type      string // what the server called the file in an earlier run ("" = not known)
+	NoPrivate bool   // links that lead into the local network are refused even if typed (links sent by a web page)
 	Pick      func(dlInfo) (string, error)
 	// OnInfo reports what the server said (size, name, final path).
 	OnInfo func(dlInfo, string)
@@ -76,7 +77,7 @@ type dlHTTPErr struct {
 }
 
 func (e dlHTTPErr) Error() string {
-	return fmt.Sprintf("the server answered %d %s", e.Code, http.StatusText(e.Code))
+	return "The website answered " + strings.TrimSpace(fmt.Sprintf("%d %s", e.Code, http.StatusText(e.Code))) + "."
 }
 
 var errDlChanged = errors.New("the file on the server changed while downloading")
@@ -98,7 +99,7 @@ const (
 // ---- http plumbing -------------------------------------------------------------------------------------------------
 
 var dlAllowedHeaders = map[string]string{"cookie": "Cookie", "referer": "Referer", "user-agent": "User-Agent", "authorization": "Authorization",
-	"accept": "Accept", "accept-language": "Accept-Language", "origin": "Origin", "x-auth-scope": authScopeKey}
+	"accept": "Accept", "accept-language": "Accept-Language", "origin": "Origin", "x-auth-scope": authScopeKey, "x-cookie-scope": cookieScopeKey}
 
 func dlCleanHeader(in map[string]string) map[string]string {
 	out := map[string]string{}
@@ -151,6 +152,7 @@ func dlLineClient(line dlLine, allowPrivate bool) *http.Client {
 		if r.URL.Scheme != "http" && r.URL.Scheme != "https" {
 			return errors.New("redirect to an unsupported address")
 		}
+		dlRedirectLogin(r, via)
 		return nil
 	}}
 }
@@ -166,11 +168,7 @@ func dlRequest(ctx context.Context, link string, hdr map[string]string) (*http.R
 	req.Header.Set("User-Agent", dlUA())
 	req.Header.Set("Accept", "*/*")
 	req.Header.Set("Accept-Encoding", "identity")
-	scope := hdr[authScopeKey]
-	for k, v := range hdr {
-		if k == authScopeKey || (scope != "" && strings.EqualFold(k, "Authorization") && !dlHostCovers(scope, req.URL.Hostname())) {
-			continue // a login saved for one site is not given to a mirror on another
-		}
+	for k, v := range dlHeadersFor(req.URL, hdr) { // a login given for one site is not sent to another
 		req.Header.Set(k, v)
 	}
 	return req, nil
@@ -228,7 +226,7 @@ func dlProbeWith(ctx context.Context, c *http.Client, link string, hdr map[strin
 	}
 	defer resp.Body.Close()
 	info.FinalURL = resp.Request.URL.String()
-	info.Type = strings.ToLower(strings.TrimSpace(strings.SplitN(resp.Header.Get("Content-Type"), ";", 2)[0]))
+	info.Type = dlTypeOf(resp)
 	info.ETag = resp.Header.Get("ETag")
 	info.LastMod = resp.Header.Get("Last-Modified")
 	info.Name = dlPickName(resp.Header.Get("Content-Disposition"), info.FinalURL)
@@ -253,9 +251,8 @@ func dlProbeWith(ctx context.Context, c *http.Client, link string, hdr map[strin
 	default:
 		return info, dlHTTPErr{Code: resp.StatusCode, Retry: dlRetryAfter(resp), Server: resp.Header.Get("Server")}
 	}
-	if info.Type == "text/html" || info.Type == "application/xhtml+xml" {
-		low := strings.ToLower(info.Name)
-		if !(strings.HasSuffix(low, ".html") || strings.HasSuffix(low, ".htm") || strings.HasSuffix(low, ".xhtml")) && (info.Size < 0 || info.Size < 4<<20) {
+	if dlPage(info.Type) {
+		if !dlPageName(info.Name) && (info.Size < 0 || info.Size < 4<<20) {
 			info.Warning = "html"
 		}
 	}
@@ -318,16 +315,27 @@ func dlProbeReferer(ctx context.Context, c *http.Client, link string, hdr map[st
 	return info, hdr, err
 }
 
+func dlTypeOf(r *http.Response) string {
+	return strings.ToLower(strings.TrimSpace(strings.SplitN(r.Header.Get("Content-Type"), ";", 2)[0]))
+}
+
+// dlRetryAfter reads how long the server asks to wait (seconds or a date), an hour at most.
 func dlRetryAfter(r *http.Response) time.Duration {
-	if v := r.Header.Get("Retry-After"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
-			if n > 60 {
-				n = 60
-			}
-			return time.Duration(n) * time.Second
+	v := strings.TrimSpace(r.Header.Get("Retry-After"))
+	n, err := strconv.ParseInt(v, 10, 64)
+	d := time.Duration(min(max(n, 0), 3600)) * time.Second
+	if err != nil && !errors.Is(err, strconv.ErrRange) {
+		at, err := http.ParseTime(v)
+		if err != nil {
+			return 0
 		}
+		now := time.Now()
+		if t, err := http.ParseTime(r.Header.Get("Date")); err == nil { // the server's own clock, if it tells
+			now = t
+		}
+		d = at.Sub(now)
 	}
-	return 0
+	return min(max(d, 0), time.Hour)
 }
 
 // ---- state kept on disk --------------------------------------------------------------------------------------------
@@ -365,14 +373,6 @@ func dlSideFile(final, suffix, old string) string {
 }
 
 func dlWriteFileAtomic(path string, b []byte) error { return dlWriteFileAtomicMode(path, b, 0o644) }
-
-func dlWriteFileAtomicMode(path string, b []byte, mode os.FileMode) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, mode); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
-}
 
 // ---- the task ------------------------------------------------------------------------------------------------------
 
@@ -465,6 +465,7 @@ type dlTask struct {
 	started      time.Time
 	dirty        int32
 	stream       bool
+	viaLink      int32 // atomic: 1 = ask the link itself, not the address it led to (see ask)
 	lastRefuse   dlHTTPErr
 	idleSince    time.Time
 	streamN      int64
@@ -479,7 +480,7 @@ func newDlTask(spec dlSpec, env dlEnv) *dlTask {
 	if spec.MaxPerLine <= 0 {
 		spec.MaxPerLine = 8
 	}
-	t := &dlTask{spec: spec, env: env, hdr: dlCleanHeader(spec.Header), doneCh: make(chan struct{}), runs: map[string]*dlRun{}}
+	t := &dlTask{spec: spec, env: env, hdr: dlBindLogin(spec.URL, dlCleanHeader(spec.Header)), doneCh: make(chan struct{}), runs: map[string]*dlRun{}}
 	t.private = dlLocalHost(dlHostOf(spec.URL)) && !spec.NoPrivate
 	return t
 }
@@ -620,10 +621,14 @@ func (t *dlTask) Run(ctx context.Context) error {
 		}
 		t.spec.Path = p
 	}
+	st, err := t.checkAnswer() // before the list learns the new size
+	if err != nil {
+		return err
+	}
 	if t.spec.OnInfo != nil {
 		t.spec.OnInfo(t.info, t.spec.Path)
 	}
-	if err := t.prepareFile(); err != nil {
+	if err := t.prepareFile(st); err != nil {
 		return err
 	}
 	defer func() {
@@ -639,7 +644,7 @@ func (t *dlTask) Run(ctx context.Context) error {
 	if !t.info.Ranges || t.info.Size < 0 {
 		t.stream = true
 		t.single = true
-		t.setNote("This site does not allow splitting the file, so one connection is used")
+		t.setNote("This site allows only one connection per file.")
 		err := t.runStream()
 		if err != nil {
 			return err
@@ -647,7 +652,7 @@ func (t *dlTask) Run(ctx context.Context) error {
 		return t.finish()
 	}
 	if t.single {
-		t.setNote("This site only accepts one connection address (learned earlier), so one line is used")
+		t.setNote("This site accepts the file from one address only.")
 	}
 
 	// 2. work
@@ -670,23 +675,10 @@ func (t *dlTask) Run(ctx context.Context) error {
 	return t.finish()
 }
 
-// prepareFile creates the partial file, or picks up an earlier one when the server file is unchanged.
-func (t *dlTask) prepareFile() error {
+// prepareFile creates the partial file, or picks up the one st (from checkAnswer) describes.
+func (t *dlTask) prepareFile(st *dlState) error {
 	part := dlPartPath(t.spec.Path)
-	var st dlState
-	haveState := false
-	if b, err := os.ReadFile(dlStatePath(t.spec.Path)); err == nil && json.Unmarshal(b, &st) == nil && st.V == 1 {
-		fi, e := os.Stat(part)
-		same := e == nil && st.Size == t.info.Size && fi.Size() == t.info.Size && t.info.Ranges &&
-			st.PieceSize >= dlMinPiece && st.PieceSize%65536 == 0 && (st.Size+st.PieceSize-1)/st.PieceSize <= 5000
-		if same && st.ETag != "" && t.info.ETag != "" && st.ETag != t.info.ETag {
-			same = false
-		}
-		if same && (st.ETag == "" || t.info.ETag == "") && st.LastMod != "" && t.info.LastMod != "" && st.LastMod != t.info.LastMod {
-			same = false
-		}
-		haveState = same
-	}
+	haveState := st != nil
 	if t.info.Size > 0 {
 		if free, err := dlFreeSpace(filepathDir(t.spec.Path)); err == nil {
 			need := t.info.Size + 32<<20
@@ -729,7 +721,7 @@ func (t *dlTask) prepareFile() error {
 			p := &dlPiece{start: s, end: e}
 			t.pieces = append(t.pieces, p)
 		}
-		if haveState && len(st.Have) == len(t.pieces) {
+		if haveState {
 			for i, h := range st.Have {
 				if h > 0 && h <= t.pieces[i].size() {
 					t.pieces[i].have = h
@@ -766,8 +758,10 @@ func (t *dlTask) saveState() {
 	st := dlState{V: 1, URL: t.spec.URL, FinalURL: t.info.FinalURL, Name: t.info.Name, Size: t.info.Size, ETag: t.info.ETag,
 		LastMod: t.info.LastMod, PieceSize: t.pieceSize, Have: have}
 	b, _ := json.Marshal(st)
-	_ = dlWriteFileAtomic(dlStatePath(t.spec.Path), b)
 	atomic.StoreInt32(&t.dirty, 0)
+	if dlWriteFileAtomic(dlStatePath(t.spec.Path), b) != nil {
+		atomic.StoreInt32(&t.dirty, 1) // not saved: try again
+	}
 }
 
 // finish moves the partial file to its final name.
@@ -1163,6 +1157,13 @@ func (t *dlTask) worker(r *dlRun) {
 				if wait == 0 {
 					wait = 2 * time.Second
 				}
+				if wait > dlLongWait {
+					if t.idleSoon() { // nothing else is coming in: give the place to another download and come back later
+						t.fail(err)
+						return
+					}
+					wait = time.Millisecond // it has waited there
+				}
 			}
 		}
 		t.mu.Lock()
@@ -1174,7 +1175,7 @@ func (t *dlTask) worker(r *dlRun) {
 		}
 		t.mu.Unlock()
 		if failed >= dlMaxFails {
-			t.fail(fmt.Errorf("part of the file could not be downloaded: %s", dlFmtErr(err)))
+			t.fail(dlPartErr{err})
 			return
 		}
 		if wait == 0 {
@@ -1233,7 +1234,7 @@ func (t *dlTask) checkRefused() bool {
 			if x.okPieces == 0 && x.refusals >= 2 && !x.rejected && !x.dead { // refused more than once, while another line works
 				x.rejected = true
 				x.cancel()
-				t.note = "A line was left out: this site only accepts the file from one address"
+				t.note = "This site accepts the file from one address only."
 				goSafe("lock", func() { t.env.LockHost(dlHostOf(t.spec.URL)) })
 				stop = true
 			}
@@ -1339,6 +1340,40 @@ func (t *dlTask) fetch(ctx context.Context, r *dlRun, p *dlPiece, at *dlAtt) err
 	return nil
 }
 
+// ask requests the file from the address the link led to. When that address refuses (401/403), the link itself is asked
+// once more: the redirect may hand out a fresh address, or the login the site wants may only be known there. When that
+// gives the wanted answer, the link is used from then on.
+func (t *dlTask) ask(ctx context.Context, c *http.Client, final string, want int, prep func(*http.Request)) (*http.Response, error) {
+	do := func(link string) (*http.Response, error) {
+		req, err := dlRequest(ctx, link, t.hdr)
+		if err != nil {
+			return nil, err
+		}
+		if prep != nil {
+			prep(req)
+		}
+		return c.Do(req)
+	}
+	if atomic.LoadInt32(&t.viaLink) == 1 {
+		return do(t.spec.URL)
+	}
+	resp, err := do(final)
+	if err != nil || (resp.StatusCode != 401 && resp.StatusCode != 403) || final == t.spec.URL {
+		return resp, err
+	}
+	again, err := do(t.spec.URL)
+	if err != nil {
+		return resp, nil
+	}
+	if again.StatusCode != want {
+		_ = again.Body.Close()
+		return resp, nil
+	}
+	_ = resp.Body.Close()
+	atomic.StoreInt32(&t.viaLink, 1)
+	return again, nil
+}
+
 // openBody asks the server for bytes from..end of the file and returns the stream of them.
 func (t *dlTask) openBody(rctx context.Context, r *dlRun, final string, from, end int64, stalled *int32) (io.ReadCloser, error) {
 	if dlIsFTP(final) {
@@ -1348,17 +1383,14 @@ func (t *dlTask) openBody(rctx context.Context, r *dlRun, final string, from, en
 		}
 		return b, err
 	}
-	req, err := dlRequest(rctx, final, t.hdr)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", from, end))
-	if strings.HasPrefix(t.info.ETag, `"`) {
-		req.Header.Set("If-Range", t.info.ETag)
-	} else if t.info.LastMod != "" && t.info.ETag == "" {
-		req.Header.Set("If-Range", t.info.LastMod)
-	}
-	resp, err := r.client.Do(req)
+	resp, err := t.ask(rctx, r.client, final, 206, func(req *http.Request) {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", from, end))
+		if strings.HasPrefix(t.info.ETag, `"`) {
+			req.Header.Set("If-Range", t.info.ETag)
+		} else if t.info.LastMod != "" && t.info.ETag == "" {
+			req.Header.Set("If-Range", t.info.LastMod)
+		}
+	})
 	if err != nil {
 		if atomic.LoadInt32(stalled) == 1 {
 			return nil, errors.New("the connection stopped sending data")
@@ -1375,12 +1407,12 @@ func (t *dlTask) openBody(rctx context.Context, r *dlRun, final string, from, en
 		if total > 0 && total != t.info.Size {
 			return fail(errDlChanged)
 		}
-		if et := resp.Header.Get("ETag"); et != "" && t.info.ETag != "" && et != t.info.ETag {
+		if et := resp.Header.Get("ETag"); et != "" && t.info.ETag != "" && !dlSameETag(et, t.info.ETag) {
 			return fail(errDlChanged)
 		}
 	case 200:
 		// asked for a range, got everything: the file changed (If-Range) or this address is treated differently
-		if et := resp.Header.Get("ETag"); et != "" && t.info.ETag != "" && et != t.info.ETag {
+		if et := resp.Header.Get("ETag"); et != "" && t.info.ETag != "" && !dlSameETag(et, t.info.ETag) && !dlPage(dlTypeOf(resp)) {
 			return fail(errDlChanged)
 		}
 		return fail(dlHTTPErr{Code: 403})
@@ -1449,7 +1481,7 @@ func (t *dlTask) runStream() error {
 		}
 		last = err
 		var he dlHTTPErr
-		if errors.As(err, &he) && (he.Code == 404 || he.Code == 410 || he.Code == 401) {
+		if errors.As(err, &he) && (he.Code == 404 || he.Code == 410 || he.Code == 401) || errors.Is(err, errDlExpired) || he.Retry > dlLongWait {
 			return err
 		}
 		select {
@@ -1484,9 +1516,6 @@ func (t *dlTask) speedLoop(r *dlRun) {
 }
 
 func (t *dlTask) streamOnce(r *dlRun) error {
-	if err := t.file.Truncate(0); err != nil {
-		return err
-	}
 	rctx, cancel := context.WithCancel(t.ctx)
 	defer cancel()
 	var stalled int32
@@ -1500,11 +1529,7 @@ func (t *dlTask) streamOnce(r *dlRun) error {
 		}
 		body = b
 	} else {
-		req, err := dlRequest(rctx, t.info.FinalURL, t.hdr)
-		if err != nil {
-			return err
-		}
-		resp, err := r.client.Do(req)
+		resp, err := t.ask(rctx, r.client, t.info.FinalURL, 200, nil)
 		if err != nil {
 			return err
 		}
@@ -1512,9 +1537,16 @@ func (t *dlTask) streamOnce(r *dlRun) error {
 			_ = resp.Body.Close()
 			return dlHTTPErr{Code: resp.StatusCode, Retry: dlRetryAfter(resp)}
 		}
+		if dlPage(dlTypeOf(resp)) && t.info.Type != "" && !dlPage(t.info.Type) {
+			_ = resp.Body.Close()
+			return errDlExpired
+		}
 		body = resp.Body
 	}
 	defer body.Close()
+	if err := t.file.Truncate(0); err != nil {
+		return err
+	}
 	buf := make([]byte, 64<<10)
 	var off int64
 	for {

@@ -25,17 +25,17 @@ func trayTipText(active, queued int, speed float64) string {
 	return s
 }
 
-// speedText: bytes per second in the units the page uses. Impossible values show as 0 (rule 4.5.5).
+// speedText: bytes per second in the units the page uses (1 KB = 1024 bytes, like the limits). Impossible values show as 0 (rule 4.5.5).
 func speedText(b float64) string {
 	switch {
 	case !(b > 0) || b > 1e12: // also catches NaN
 		return "0 KB"
-	case b >= 1e9:
-		return fmt.Sprintf("%.2f GB", b/1e9)
-	case b >= 1e6:
-		return fmt.Sprintf("%.1f MB", b/1e6)
+	case b >= 1<<30:
+		return fmt.Sprintf("%.2f GB", b/(1<<30))
+	case b >= 1<<20:
+		return fmt.Sprintf("%.1f MB", b/(1<<20))
 	}
-	return fmt.Sprintf("%.0f KB", b/1e3)
+	return fmt.Sprintf("%.0f KB", b/(1<<10))
 }
 
 // Set from the command line (main.go).

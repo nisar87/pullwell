@@ -44,7 +44,7 @@ for(const theme of ['light','dark'])for(const state of ['loading','down','off','
   await page.locator('body').screenshot({path:`${out}/${theme}-${state}.png`});await page.close();
 }
 const ur=await context.newPage();await ur.goto(`chrome-extension://${id}/popup.html?lang=ur`);await ur.waitForTimeout(250);
-const rtl=await ur.evaluate(()=>document.documentElement.dir==='rtl'&&document.querySelector('.header-note').textContent!=='Downloads, handled.');
+const rtl=await ur.evaluate(()=>document.documentElement.dir==='rtl'&&document.querySelector('label[for=code]').textContent!=='Pairing code');
 results.push({state:'urdu',ok:rtl});console.log(`${rtl?'PASS':'FAIL'} Urdu popup direction and new copy`);
 await ur.locator('body').screenshot({path:`${out}/urdu.png`});
 await context.close();fs.writeFileSync(`${out}/results.json`,JSON.stringify({results,errors},null,2));

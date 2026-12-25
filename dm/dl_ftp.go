@@ -147,7 +147,7 @@ func ftpOpen(ctx context.Context, line dlLine, link string, hdr map[string]strin
 		f.close()
 		return nil, nil, fmt.Errorf("the FTP server said: %s", r.text)
 	}
-	user, pass := ftpCreds(hdr)
+	user, pass := ftpCreds(dlHeadersFor(u, hdr))
 	r, err = f.cmd("USER %s", user)
 	if err == nil && r.code == 331 {
 		r, err = f.cmd("PASS %s", pass)

@@ -55,7 +55,11 @@ for c in ${WINDOW_CHECKS:-ui_check menu_check prog_check feat_check flows_check 
   pass=$(grep -c '^PASS' "$out/$c.txt"); fail=$(grep -c '^FAIL' "$out/$c.txt")
   echo "$c: $pass passed, $fail failed (exit $rc)" | tee -a "$summary"
   grep -E '^FAIL|errors' "$out/$c.txt" | sed 's/^/    /' | tee -a "$summary"
-  [ "$rc" != 0 ] || [ "$fail" != 0 ] && failed=1
+  if [ "$rc" != 0 ] || [ "$fail" != 0 ]; then
+    failed=1 # the program's own log (it has no links or names) tells what happened inside
+    { echo "--- end of the program's log"; tail -40 "$work/$c/data/pullwell.log"; } >> "$out/$c.txt" 2>&1
+    cat "$out/$c.txt" # now: the same check can be asked for several times
+  fi
   stop_app
 done
 

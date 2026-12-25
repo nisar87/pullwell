@@ -111,20 +111,29 @@ func uninstallLater(withData bool) error {
 	if exe == "" {
 		return errors.New("the program's own path is not known")
 	}
-	// Six tries, 4 seconds apart: quitting can take a few seconds (the engine saves its state, and the window's
-	// helper processes release the data folder a moment after the program), and a virus scanner can hold a file
-	// just long enough for one del or rmdir to fail. Failed deletions are repeated harmlessly; rmdir on a folder
-	// that is already gone only prints an error nobody sees.
-	step := ` & del /f /q "` + exe + `" "` + previousFile() + `"`
+	data := ""
 	if withData {
-		step += ` & rmdir /s /q "` + filepath.Join(appRoot, "data") + `"`
-	}
-	wait := ` & ping -n 5 127.0.0.1 >nul`
-	cmd := `cmd.exe /c ping -n 4 127.0.0.1 >nul` + step
-	for i := 0; i < 5; i++ {
-		cmd += wait + step
+		data = filepath.Join(appRoot, "data")
 	}
 	c := hiddenCmd(filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe"))
-	c.SysProcAttr.CmdLine = cmd
+	c.SysProcAttr.CmdLine = uninstallCmd(exe, previousFile(), data)
 	return c.Start()
+}
+
+// uninstallCmd is the command line that deletes the files, with retries. Quitting can take a few seconds (the engine
+// saves its state, and the window's helper processes release the data folder some time after the program), and a virus
+// scanner can hold a file. So the program file is tried for about 30 seconds and the data folder for about 2 minutes;
+// each part ends as soon as its files are gone. When the program file is there again the person has installed it anew:
+// the data folder is then left alone.
+func uninstallCmd(exe, prev, data string) string {
+	const wait = `ping -n 3 127.0.0.1 >nul`
+	del := func(f string) string {
+		return ` & for /l %z in (1,1,15) do (if exist "` + f + `" (del /f /q "` + f + `" & if exist "` + f + `" ` + wait + `))`
+	}
+	cmd := `cmd.exe /c ping -n 4 127.0.0.1 >nul` + del(exe) + del(prev)
+	if data != "" {
+		rm := `rmdir /s /q "` + data + `"`
+		cmd += ` & ` + rm + ` & for /l %z in (1,1,60) do (if exist "` + data + `" (` + wait + ` & if not exist "` + exe + `" ` + rm + `))`
+	}
+	return cmd
 }

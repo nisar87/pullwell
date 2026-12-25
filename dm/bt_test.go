@@ -870,7 +870,7 @@ func TestBtTorrentsCanBeSwitchedOff(t *testing.T) {
 	m := newTestMgr(t, newSimEnv())
 	m.cfg.NoTorrents = true
 	for _, l := range []string{btMagnetLink([20]byte{1}, "x", nil), "http://example.com/a.torrent"} {
-		if _, err := m.handle(dlReq{Action: "add", dlAdd: dlAdd{URL: l}}); err == nil || !strings.Contains(err.Error(), "switched off") {
+		if _, err := m.handle(dlReq{Action: "add", dlAdd: dlAdd{URL: l}}); err == nil || !strings.Contains(err.Error(), "turned off") {
 			t.Fatalf("%s: %v", l, err)
 		}
 	}
@@ -1406,7 +1406,7 @@ func TestBtSwitchedOffClosesEveryWayIn(t *testing.T) {
 	if err := m.setConfig(c); err != nil {
 		t.Fatal(err)
 	}
-	const msg = "Torrents are switched off in the download settings."
+	const msg = "Torrents are turned off. Turn them on in Options, Torrents."
 	for name, req := range map[string]dlReq{
 		"add .torrent": {Action: "add", dlAdd: dlAdd{Torrent: b64(tt.file)}},
 		"preview":      {Action: "torrentInfo", dlAdd: dlAdd{Torrent: b64(tt.file)}},

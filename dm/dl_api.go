@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -38,7 +39,7 @@ func registerDownloadRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/downloads", H.Guard(safeHandler(func(w http.ResponseWriter, r *http.Request) {
 		if !Enabled() {
 			if r.Method == http.MethodPost {
-				writeErr(w, 409, "The download manager is off. Turn it on in Settings.")
+				writeErr(w, 409, "Downloads are turned off.")
 				return
 			}
 			writeJSON(w, map[string]any{"enabled": false})
@@ -46,7 +47,8 @@ func registerDownloadRoutes(mux *http.ServeMux) {
 		}
 		if r.Method == http.MethodPost {
 			var in dlReq
-			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in) != nil {
+			// a .torrent file of 10 MB (in base64) and a list of 2000 downloads must fit
+			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 24<<20)).Decode(&in) != nil {
 				writeErr(w, 400, "bad request")
 				return
 			}
@@ -92,14 +94,28 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 			urls = []string{""}
 		}
 		if len(urls) == 0 {
-			return nil, errors.New("paste at least one link")
+			return nil, errors.New("Paste at least one link.")
 		}
 		if len(urls) > 500 {
-			return nil, errors.New("too many links at once (500 at most)")
+			return nil, errors.New("Too many links at once (500 at most).")
+		}
+		if _, err := dlCleanMirrors(in.Mirrors, ""); err != nil {
+			return nil, err // the links are fine: said about the mirror, not about each of them
 		}
 		var expanded []string
 		var metaAdded []*dlItem
 		metaSkipped := 0
+		bad := []string{} // the lines that could not be used, as they were given
+		var first error   // why the first of them
+		from := map[string]string{}
+		miss := func(line string, err error) {
+			if first == nil {
+				first = err
+			}
+			if !slices.Contains(bad, line) {
+				bad = append(bad, line)
+			}
+		}
 		for _, u := range urls {
 			if in.Torrent != "" || strings.HasPrefix(strings.ToLower(strings.TrimSpace(u)), "magnet:") {
 				expanded = append(expanded, strings.TrimSpace(u))
@@ -113,6 +129,7 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 					if len(urls) == 1 {
 						return nil, err
 					}
+					miss(u, err)
 					continue
 				}
 				metaAdded, metaSkipped = append(metaAdded, its...), metaSkipped+sk
@@ -120,13 +137,20 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 			}
 			list, err := dlExpand(strings.TrimSpace(u))
 			if err != nil {
-				return nil, err
+				if len(urls) == 1 {
+					return nil, err
+				}
+				miss(u, err)
+				continue
+			}
+			for _, l := range list {
+				from[l] = u
 			}
 			expanded = append(expanded, list...)
 		}
 		urls = expanded
 		if len(urls) > 500 {
-			return nil, errors.New("too many links at once (500 at most)")
+			return nil, errors.New("Too many links at once (500 at most).")
 		}
 		added := metaAdded
 		skipped := metaSkipped
@@ -140,25 +164,29 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 			if err != nil {
 				if errors.Is(err, errDlDuplicate) {
 					skipped++
-					if len(urls) == 1 {
+					if len(urls) == 1 && first == nil && len(added) == 0 {
 						return map[string]any{"duplicate": true, "items": m.views(), "config": m.config()}, nil
 					}
 					continue
 				}
-				if len(urls) == 1 {
+				if len(urls) == 1 && first == nil && len(added) == 0 {
 					return nil, err
 				}
+				if from[u] != "" {
+					u = from[u]
+				}
+				miss(u, err)
 				continue
 			}
 			added = append(added, it)
 		}
 		if len(added) == 0 && skipped > 0 {
-			return map[string]any{"duplicate": true, "skipped": skipped, "items": m.views(), "config": m.config()}, nil
+			return map[string]any{"duplicate": true, "skipped": skipped, "bad": bad, "items": m.views(), "config": m.config()}, nil
 		}
 		if len(added) == 0 {
-			return nil, errors.New("none of the links could be used")
+			return nil, errors.New("None of these links can be downloaded.")
 		}
-		return map[string]any{"added": added, "skipped": skipped, "items": m.views(), "config": m.config()}, nil
+		return map[string]any{"added": added, "skipped": skipped, "bad": bad, "items": m.views(), "config": m.config()}, nil
 	case "torrentInfo":
 		return m.torrentPreview(in.Torrent)
 	case "files":
@@ -171,6 +199,8 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 		return nil, m.resume(in.ID)
 	case "retry":
 		return nil, m.resume(in.ID)
+	case "startOver":
+		return nil, m.startOver(in.ID)
 	case "remove":
 		return nil, m.remove(in.ID, in.DeleteFiles)
 	case "clear":
@@ -194,11 +224,18 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 		if err := savedLogins.set(in.Host, in.User, in.Pass); err != nil {
 			return nil, err
 		}
+		if in.ID != "" { // saved from that download's own "Add a login…"
+			if err := m.replaceLogin(in.ID, in.Host); err != nil {
+				return nil, err
+			}
+		}
+		m.followLogins()
 		return map[string]any{"logins": savedLogins.list()}, nil
 	case "loginRemove":
 		if err := savedLogins.remove(in.Host); err != nil {
 			return nil, err
 		}
+		m.followLogins()
 		return map[string]any{"logins": savedLogins.list()}, nil
 	case "cancelPower":
 		m.mu.Lock()
@@ -231,6 +268,12 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 		return nil, m.checkFile(in.ID, in.Hash)
 	case "moveTo":
 		return nil, m.moveTo(in.ID, in.Dir)
+	case "setDir":
+		restarts, err := m.setDir(in.ID, in.Dir)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"restarts": restarts}, nil
 	case "openWhenDone":
 		return nil, m.edit(in.ID, func(e *dlEntry) error { e.OpenDone = in.Open; return nil })
 	case "rename":
@@ -255,11 +298,11 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 		return nil, nil
 	case "config":
 		if in.Config == nil {
-			return nil, errors.New("missing settings")
+			return nil, errors.New("Missing settings.")
 		}
 		return nil, m.setConfig(*in.Config)
 	}
-	return nil, errors.New("unknown action")
+	return nil, errors.New("Unknown action.")
 }
 
 func (m *dlManager) forAll(f func(id string)) {
@@ -285,7 +328,7 @@ func (m *dlManager) openItem(id string, reveal bool) error {
 	}
 	m.mu.Unlock()
 	if e == nil || p == "" {
-		return errors.New("the file is not there")
+		return errors.New("The file is not there.")
 	}
 	if state != "done" {
 		p = dlPartPath(p)
@@ -295,7 +338,7 @@ func (m *dlManager) openItem(id string, reveal bool) error {
 		if reveal {
 			return hOpen(filepath.Dir(p), false)
 		}
-		return errors.New("the file was moved or deleted")
+		return errors.New("The file was moved or deleted.")
 	}
 	return hOpen(p, reveal)
 }
@@ -308,7 +351,7 @@ func (m *dlManager) probe(link string, hdr map[string]string, height int) (map[s
 	}
 	lines := m.lines()
 	if len(lines) == 0 {
-		return nil, errors.New("no internet connection is available right now")
+		return nil, errors.New("No internet connection is available right now.")
 	}
 	h := dlCleanHeader(hdr)
 	private := dlLocalHost(dlHostOf(link))
@@ -320,8 +363,9 @@ func (m *dlManager) probe(link string, hdr map[string]string, height int) (map[s
 			h = map[string]string{}
 		}
 		h["Authorization"] = auth
+		delete(h, authScopeKey)
 	}
-	h = dlWithSavedLogin(link, h)
+	h = dlBindLogin(link, dlWithSavedLogin(link, h))
 	for _, l := range lines {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		if dlIsFTP(link) {

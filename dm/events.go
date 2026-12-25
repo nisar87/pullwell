@@ -32,6 +32,10 @@ func dlErrClass(err error) string {
 		return fmt.Sprintf("http-%d", he.Code)
 	case errors.Is(err, errDlChanged):
 		return "file-changed"
+	case errors.Is(err, errDlExpired):
+		return "link-expired"
+	case errors.Is(err, errDlNoRange):
+		return "no-range"
 	case errors.As(err, &se):
 		return "stream"
 	case errors.Is(err, context.DeadlineExceeded):
@@ -45,13 +49,12 @@ func dlErrClass(err error) string {
 	case errors.Is(err, os.ErrPermission):
 		return "no-permission"
 	}
+	if c := dlNetClass(err); c != "" && c != "timeout" {
+		return c
+	}
 	var ne net.Error
 	if errors.As(err, &ne) && ne.Timeout() {
 		return "timeout"
-	}
-	var de *net.DNSError
-	if errors.As(err, &de) {
-		return "dns"
 	}
 	var ce *tls.CertificateVerificationError
 	if errors.As(err, &ce) {
