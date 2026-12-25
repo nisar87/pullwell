@@ -50,12 +50,27 @@ func dlBindLogin(link string, hdr map[string]string) map[string]string {
 		sk := dlScopeKeyOf(k)
 		switch sc := out[sk]; {
 		case sc == "":
-			out[sk] = u.Scheme + "://" + strings.ToLower(u.Hostname())
+			host := strings.ToLower(u.Hostname())
+			if sk == cookieScopeKey {
+				host = dlCookieSite(host)
+			}
+			out[sk] = u.Scheme + "://" + host
 		case u.Scheme == "https" && !strings.Contains(sc, "://"): // a saved site, used for an https link
 			out[sk] = "https://" + sc
 		}
 	}
 	return out
+}
+
+// dlCookieSite is the site that cookies given for host may be used on. Video sites sign in at www.example.com and keep
+// the parts at cdn.example.com, where a browser sends the site's cookies too, so a leading "www." does not count. Other
+// names are left as they are: a.example.com and b.example.com can belong to different people. Passwords stay with
+// the exact host.
+func dlCookieSite(host string) string {
+	if rest, ok := strings.CutPrefix(host, "www."); ok && strings.Contains(rest, ".") {
+		return rest
+	}
+	return host
 }
 
 func dlScopeCovers(scope string, u *url.URL) bool {

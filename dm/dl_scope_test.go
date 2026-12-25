@@ -108,7 +108,7 @@ func TestLoginStaysWithItsSiteAfterARedirect(t *testing.T) {
 	for _, c := range []struct {
 		to    string
 		login bool
-	}{{"other.local", false}, {"cdn.site.local", false}, {"eu.www.site.local", true}, {"www.site.local", true}, {"evilwww.site.local", false}} {
+	}{{"other.local", false}, {"cdn.site.local", false}, {"eu.shop.site.local", true}, {"shop.site.local", true}, {"evilshop.site.local", false}} {
 		for _, ranges := range []bool{true, false} {
 			s := newNamedSites(t, func(w http.ResponseWriter, r *http.Request, host string) {
 				if r.URL.Path == "/start" {
@@ -123,8 +123,8 @@ func TestLoginStaysWithItsSiteAfterARedirect(t *testing.T) {
 				scopeServe(w, r)
 			})
 			m := s.manager(t)
-			scopeDone(t, m, scopeAdd(t, m, dlAdd{URL: "http://www.site.local/start"}))
-			s.check(t, "www.site.local", true)
+			scopeDone(t, m, scopeAdd(t, m, dlAdd{URL: "http://shop.site.local/start"}))
+			s.check(t, "shop.site.local", true)
 			s.check(t, c.to, c.login)
 			m.shutdown() // the next one changes the folder both would save to
 		}
@@ -356,5 +356,33 @@ func TestSavedLoginOfAnHTTPSLinkIsBoundToHTTPS(t *testing.T) {
 	m.mu.Unlock()
 	if h["Authorization"] != dlBasicAuth("u", "p") {
 		t.Fatal("the saved login was not used")
+	}
+}
+
+func TestCookiesOfTheWWWNameReachTheSitesOwnParts(t *testing.T) {
+	hdr := dlBindLogin("https://www.example.com/v.m3u8", map[string]string{"Cookie": "a=b", "Authorization": "Basic x"})
+	for link, want := range map[string][2]bool{ // cookie, password
+		"https://www.example.com/1.ts":      {true, true},
+		"https://cdn.example.com/1.ts":      {true, false},
+		"https://example.com/1.ts":          {true, false},
+		"http://cdn.example.com/1.ts":       {false, false},
+		"https://cdn.example.net/1.ts":      {false, false},
+		"https://notexample.com/1.ts":       {false, false},
+		"https://example.com.evil.net/1.ts": {false, false},
+	} {
+		r, err := dlRequest(context.Background(), link, hdr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := [2]bool{r.Header.Get("Cookie") != "", r.Header.Get("Authorization") != ""}; got != want {
+			t.Errorf("%s: cookie and password sent: %v, want %v", link, got, want)
+		}
+	}
+	other := dlBindLogin("https://a.example.com/v", map[string]string{"Cookie": "a=b"})
+	if r, _ := dlRequest(context.Background(), "https://b.example.com/v", other); r.Header.Get("Cookie") != "" {
+		t.Error("cookies of one name went to its neighbour")
+	}
+	if dlCookieSite("www.com") != "www.com" || dlCookieSite("www.local") != "www.local" {
+		t.Error("a whole top-level name is not a site")
 	}
 }
