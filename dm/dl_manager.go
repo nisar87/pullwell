@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"hash"
 	"io"
-	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -350,6 +349,7 @@ func dlLoadDisk() (dlDisk, LoadState) {
 
 func dlLoadedEntry(it dlItem) *dlEntry {
 	e := &dlEntry{dlItem: it}
+	e.SavedAuth = e.SavedAuth || dlSavedScope(it.Header) // written by a version that had no such mark
 	switch it.State {
 	case "downloading":
 		e.State = "queued" // it was running when the program closed: carry on
@@ -976,7 +976,7 @@ func (m *dlManager) finishRun(e *dlEntry, t dlRunner, err error) {
 		}
 		var he dlHTTPErr
 		sourceErr := errors.As(err, &he) || retry || errors.Is(err, errDlExpired) || errors.Is(err, errDlChanged) || errors.Is(err, errDlNoRange)
-		if sourceErr && (!retry || e.Retries >= 1) && m.rotateMirror(e, msg) {
+		if sourceErr && (!retry || e.Retries >= 1) && m.rotateMirror(e) {
 			return
 		}
 		wait, gaveUp := e.nextTry(err, pr.Done > 0)
@@ -1050,7 +1050,7 @@ func dlFriendly(err error) (string, bool) {
 		case 429, 503:
 			return "The website is busy or limits downloads. " + hName() + " will try again.", true
 		}
-		return "The website answered " + strings.TrimSpace(fmt.Sprintf("%d %s", he.Code, http.StatusText(he.Code))) + ".", he.Code >= 500
+		return he.Error(), he.Code >= 500
 	}
 	s := err.Error()
 	switch {
@@ -1070,6 +1070,8 @@ func dlFriendly(err error) (string, bool) {
 		return "Only http, https, ftp and magnet links work.", false
 	case strings.Contains(s, "refused: the link leads"):
 		return "The link leads to an address inside your own network, so " + hName() + " did not open it.", false
+	case strings.Contains(s, "wrong part of the file"):
+		return "The website sent the wrong part of the file.", true
 	case strings.Contains(s, "connection stopped sending"):
 		return "The connection stopped sending data.", true
 	case strings.HasPrefix(s, "download stopped before"):
@@ -1389,7 +1391,7 @@ func (m *dlManager) resume(id string) error {
 			e.State = "paused"
 			return errors.New("Still pausing, try again in a second.")
 		}
-		e.useSavedLogin()
+		m.followLogin(e)
 	} else if e.State == "queued" && e.RetryAt > 0 { // waiting for its next try: now
 		e.freshTries()
 	}
@@ -1413,6 +1415,14 @@ func (e *dlEntry) useSavedLogin() {
 	e.Header = dlBindLogin(e.URL, h)
 }
 
+// followLogin is useSavedLogin for a download on the list: a login that is no longer used does not stay in the copy of
+// the list either. Call with m.mu held.
+func (m *dlManager) followLogin(e *dlEntry) {
+	old := e.Header
+	e.useSavedLogin()
+	m.scrub = m.scrub || dlLoginGone(old, e.Header)
+}
+
 // replaceLogin takes the login the person just saved for host from this very download ("Add a login…"): it replaces
 // the one the download has, whatever its origin. Cookies stay.
 func (m *dlManager) replaceLogin(id, host string) error {
@@ -1425,8 +1435,10 @@ func (m *dlManager) replaceLogin(id, host string) error {
 		if err != nil || e.State == "done" || e.Kind == "torrent" || !dlHostCovers(site, u.Hostname()) {
 			return nil // it was saved for another website: nothing changes for this download
 		}
+		old := e.Header
 		e.Header = dlWithoutAuth(e.Header)
 		e.useSavedLogin()
+		m.scrub = m.scrub || dlLoginGone(old, e.Header)
 		return nil
 	})
 }

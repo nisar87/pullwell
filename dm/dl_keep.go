@@ -307,7 +307,7 @@ func (m *dlManager) startOver(id string) error {
 		m.elog(e, "Started over")
 		e.State, e.Err, e.Detail, e.Note, e.Mime = "queued", "", "", "", ""
 		e.freshTries()
-		e.useSavedLogin()
+		m.followLogin(e)
 		e.Mark, e.Done, e.Size, e.NoResume, e.Bytes = 0, 0, 0, false, nil
 		e.prog, e.mirrorTries = dlProgress{}, 0
 		return nil

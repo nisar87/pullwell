@@ -90,6 +90,16 @@ func dlWithoutAuth(hdr map[string]string) map[string]string {
 	return out
 }
 
+// dlLoginGone says whether old holds a login or cookies that now does not.
+func dlLoginGone(old, now map[string]string) bool {
+	for k, v := range old {
+		if dlLoginHeader(k) && now[k] != v {
+			return true
+		}
+	}
+	return false
+}
+
 // dropForeignLogins takes out of the headers what no address of this download may get: the login and the cookies of the
 // website an old link led to. Call it when the link has changed.
 func (e *dlEntry) dropForeignLogins() {

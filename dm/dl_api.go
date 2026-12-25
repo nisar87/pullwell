@@ -99,6 +99,9 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 		if len(urls) > 500 {
 			return nil, errors.New("Too many links at once (500 at most).")
 		}
+		if _, err := dlCleanMirrors(in.Mirrors, ""); err != nil {
+			return nil, err // the links are fine: said about the mirror, not about each of them
+		}
 		var expanded []string
 		var metaAdded []*dlItem
 		metaSkipped := 0

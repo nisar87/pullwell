@@ -124,7 +124,7 @@ func (s *dlLogins) set(host, user, pass string) error {
 		}
 		s.recs = append(s.recs, rec)
 	}
-	return s.save(false)
+	return s.save(found) // a replaced password is not left in the copy either
 }
 
 func (s *dlLogins) remove(host string) error {

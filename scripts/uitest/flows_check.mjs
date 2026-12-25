@@ -135,6 +135,13 @@ await js(`dlClose()`); await call({action: 'retry', id: wl.id}); await sleep(300
 check('that login replaces the wrong one', (await items()).find(v => v.id === wl.id).state === 'done');
 await call({action: 'loginRemove', host: new URL(fx).hostname}).catch(() => {});
 check('a changed file offers "Start over…"', (await js(`fixesOf({id: 'x', state: 'error', fix: 'restart', url: 'http://a.b/c', kind: '', done: 5}).map(f => f.t).join()`)) === 'Start over…');
+// a download that waits for its next try can start over when its message says so; Resume all covers it; several failed ones say Try again
+const later = 'Date.now() / 1000 + 600';
+check('a waiting download offers "Start over…" too', (await js(`fixesOf({id: 'x', state: 'queued', retryAt: ${later}, fix: 'restart', url: 'http://a.b/c', kind: '', done: 5}).map(f => f.t).join() + canStartOver({state: 'queued', retryAt: 0, done: 5})`)) === 'Start over…false');
+const menuWords = await js(`(() => { const keep = DL.items, s0 = [...sel]; const names = list => { DL.items = list; sel.clear(); list.forEach(v => sel.add(v.id)); const m = BAR_MENUS.downloads().filter(e => e.t); return [m[2].t, m.find(e => e.t === 'Resume all').off ? 'off' : 'on'].join(' '); };
+  const a = {id: 'a', state: 'error', url: 'http://a.b/1', done: 0}, b = {id: 'b', state: 'error', url: 'http://a.b/2', done: 0}, c = {id: 'c', state: 'paused', url: 'http://a.b/3', done: 0}, d = {id: 'd', state: 'queued', retryAt: ${later}, url: 'http://a.b/4', done: 0};
+  const r = [names([a, b]), names([a, c]), names([d])]; DL.items = keep; sel.clear(); s0.forEach(i => sel.add(i)); return r; })()`);
+check('failed ones: Try again, mixed: Resume, waiting ones: Resume all works', JSON.stringify(menuWords) === JSON.stringify(['Try again on', 'Resume on', 'Resume on']), JSON.stringify(menuWords));
 // Space pauses and resumes a running download
 await call({action: 'add', url: `${fx}/slow/5MB?bps=50000`, force: true}); await sleep(1500);
 const sl = (await items()).find(v => v.url.includes('slow/5MB'));

@@ -215,3 +215,14 @@ Could not reach github.com: {0}
 Windows uses no proxy.
 Windows uses an automatic proxy setup script, which {0} cannot read. If downloads fail, type the proxy below.
 The connection stopped sending data.
+Switching to the mirror {0}
+The command after the download failed: {0}
+The website sent the wrong part of the file.
+This mirror address cannot be used: {0}
+The download list was damaged
+The last good copy was loaded. The newest changes may be missing.
+There is no good copy, so the list starts empty. The damaged file was kept.
+The download list could not be saved
+The disk may be full, or another program holds the file. {0} keeps trying.
+The PC shuts down in one minute. Open {0} to cancel.
+{0} may be damaged or not the file you expected.

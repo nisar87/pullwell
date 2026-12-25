@@ -170,17 +170,17 @@ func (m *dlManager) elog(e *dlEntry, format string, a ...any) {
 // ---- mirrors and a changed link ------------------------------------------------------------------------------------------
 
 // rotateMirror switches to the next address of the same file. Call with m.mu held. It reports whether it did.
-func (m *dlManager) rotateMirror(e *dlEntry, why string) bool {
+func (m *dlManager) rotateMirror(e *dlEntry) bool {
 	if len(e.Mirrors) == 0 || e.mirrorTries >= 2*(len(e.Mirrors)+1) {
 		return false
 	}
 	next := e.Mirrors[0]
 	e.Mirrors = append(append([]string{}, e.Mirrors[1:]...), e.URL)
-	m.elog(e, "%s: switching to the mirror %s", why, dlHostOf(next))
-	e.Header = dlBindLogin(e.URL, e.Header) // (saved by an older version) the login stays with the address it was given for
+	m.elog(e, "Switching to the mirror %s", dlHostOf(next)) // the problem has its own line
+	e.Header = dlBindLogin(e.URL, e.Header)                 // (saved by an older version) the login stays with the address it was given for
 	e.URL = next
 	if e.SavedAuth { // each address has its own saved login
-		e.useSavedLogin()
+		m.followLogin(e)
 	}
 	e.mirrorTries++
 	e.Retries, e.RetryAt, e.Err, e.Detail = 0, 0, "", ""
@@ -198,7 +198,7 @@ func dlCleanMirrors(in []string, self string) ([]string, error) {
 		}
 		l, err := dlCleanFileURL(s)
 		if err != nil {
-			return nil, err
+			return nil, errors.New("This mirror address cannot be used: " + s)
 		}
 		l, _ = dlSplitAuth(l)
 		if !seen[l] && len(out) < 8 {
@@ -255,6 +255,7 @@ func (m *dlManager) relink(id, link string, hdr map[string]string) error {
 		return errors.New("Pause the download first, then change its link.")
 	}
 	m.elog(e, "Link changed to %s", dlHostOf(l))
+	m.scrub = true // the old link, and a login that does not go along, may be secret
 	if hdr != nil {
 		e.Header = dlBindLogin(l, dlCleanHeader(hdr))
 	} else {
@@ -753,7 +754,7 @@ func (m *dlManager) startQueue(id string) {
 		if e.Queue == id && (e.State == "paused" || e.State == "error") && !e.running {
 			e.State, e.Err = "queued", ""
 			e.freshTries()
-			e.useSavedLogin()
+			m.followLogin(e)
 		}
 	}
 	m.dirty = true
@@ -989,7 +990,7 @@ func (m *dlManager) setDir(id, dir string) (restarts bool, err error) {
 	e.Err, e.Detail = "", ""
 	if e.State == "error" {
 		e.State = "queued"
-		e.useSavedLogin()
+		m.followLogin(e)
 	}
 	m.dirty = true
 	return restarts, nil

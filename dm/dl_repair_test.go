@@ -210,3 +210,117 @@ func TestStartOverIsOfferedWhenTheFileChanged(t *testing.T) {
 		}
 	}
 }
+
+// A version before the mark wrote only the site of a saved login: after an upgrade it still counts as saved.
+func TestSavedLoginFromAnOlderListIsFollowed(t *testing.T) {
+	newTestMgr(t, newSimEnv())
+	for _, u := range []string{"http://example.com/a.zip", "https://example.com/a.zip"} {
+		for _, how := range []string{"relink", "mirror"} {
+			for _, saved := range []bool{false, true} {
+				if saved {
+					if err := savedLogins.set("example.com", "u", "new"); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					_ = savedLogins.remove("example.com")
+				}
+				e := dlLoadedEntry(dlItem{ID: "x", URL: u, State: "paused", Mirrors: []string{u + "2"},
+					Header: map[string]string{"Authorization": "Basic b2xk", authScopeKey: "example.com"}})
+				m := &dlManager{items: []*dlEntry{e}}
+				if how == "relink" {
+					if err := m.relink("x", u+"3", nil); err != nil {
+						t.Fatal(err)
+					}
+				} else if !m.rotateMirror(e) {
+					t.Fatal("no mirror")
+				}
+				want := ""
+				if saved {
+					want = dlBasicAuth("u", "new")
+				}
+				if e.Header["Authorization"] != want || e.SavedAuth != saved {
+					t.Errorf("%s %s, a login is saved: %v: the old login is still used", u, how, saved)
+				}
+			}
+		}
+	}
+}
+
+// A login that was replaced or dropped is not left in the last good copy of the list or of the saved logins.
+func TestReplacedLoginIsNotLeftInTheCopies(t *testing.T) {
+	const old, cookie = "old-password-1", "session=old-cookie-1"
+	for name, change := range map[string]func(m *dlManager, id string) error{
+		"replaced from the download": func(m *dlManager, id string) error {
+			_, err := m.handle(dlReq{Action: "loginSet", ID: id, Host: "example.com", dlAdd: dlAdd{User: "u", Pass: "new"}})
+			return err
+		},
+		"changed and resumed": func(m *dlManager, id string) error {
+			if err := savedLogins.set("example.com", "u", "new"); err != nil {
+				return err
+			}
+			return m.resume(id)
+		},
+		"new link": func(m *dlManager, id string) error { return m.relink(id, "https://other.example/f", nil) },
+	} {
+		m := newTestMgr(t, newSimEnv())
+		if err := savedLogins.set("example.com", "u", old); err != nil {
+			t.Fatal(err)
+		}
+		loginsBefore, _ := os.ReadFile(loginsFile())
+		no := false
+		id := addReq(t, m, dlAdd{URL: "https://example.com/f?key=old-key-1", Start: &no, Header: map[string]string{"Cookie": cookie}})
+		m.mu.Lock()
+		m.cfg.MaxActive = 0
+		m.mu.Unlock()
+		m.save()
+		m.mu.Lock()
+		m.seq++
+		m.mu.Unlock()
+		m.save() // now the copy has them too
+		list := filepath.Join(H.Root, "data", "downloads.json")
+		if b, _ := os.ReadFile(list + ".bak"); !strings.Contains(string(b), dlBasicAuth("u", old)) {
+			t.Fatalf("%s: the test does not see the login in the copy", name)
+		}
+		if err := change(m, id); err != nil {
+			t.Fatal(name, err)
+		}
+		m.save()
+		for _, f := range []string{list, list + ".bak"} {
+			b, _ := os.ReadFile(f)
+			if strings.Contains(string(b), dlBasicAuth("u", old)) {
+				t.Errorf("%s: the old login is still in %s", name, filepath.Base(f))
+			}
+			if name == "new link" && (strings.Contains(string(b), cookie) || strings.Contains(string(b), "old-key-1")) {
+				t.Errorf("%s: the old cookies or link are still in %s", name, filepath.Base(f))
+			}
+		}
+		if name == "new link" {
+			continue
+		}
+		b, _ := os.ReadFile(loginsFile() + ".bak")
+		for _, l := range strings.Split(string(loginsBefore), "\n") {
+			if strings.Contains(l, `"secret"`) && strings.Contains(string(b), strings.TrimSpace(l)) {
+				t.Errorf("%s: the old password is still in the copy of the saved logins", name)
+			}
+		}
+	}
+}
+
+// One bad mirror is named; the links are not blamed for it, and none is added half.
+func TestBadMirrorIsNamed(t *testing.T) {
+	_, m := repairSites(t)
+	no := false
+	_, err := m.handle(dlReq{Action: "add", URLs: []string{"http://new.local/a.bin", "http://new.local/b.bin"}, dlAdd: dlAdd{Start: &no, Mirrors: []string{"http://old.local/a.bin", "nonsense"}}})
+	if err == nil || err.Error() != "This mirror address cannot be used: nonsense" || len(m.views()) != 0 {
+		t.Fatalf("%v, %d on the list", err, len(m.views()))
+	}
+}
+
+func TestAnswerOfAWebsiteIsASentence(t *testing.T) {
+	if s := (dlHTTPErr{Code: 404}).Error(); s != "The website answered 404 Not Found." {
+		t.Fatal(s)
+	}
+	if s := (dlHTTPErr{Code: 599}).Error(); s != "The website answered 599." {
+		t.Fatal(s)
+	}
+}

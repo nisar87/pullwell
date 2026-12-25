@@ -230,7 +230,7 @@
 252|New download
 253|New downloads are saved here.
 254|New download…
-256|Next try
+256|Next try in
 257|No downloads yet
 258|No limit
 259|No logins saved yet.
@@ -836,3 +836,14 @@
 891|Windows uses no proxy.
 892|Windows uses an automatic proxy setup script, which {0} cannot read. If downloads fail, type the proxy below.
 893|The connection stopped sending data.
+894|Switching to the mirror {0}
+895|The command after the download failed: {0}
+896|The website sent the wrong part of the file.
+897|This mirror address cannot be used: {0}
+898|The download list was damaged
+899|The last good copy was loaded. The newest changes may be missing.
+900|There is no good copy, so the list starts empty. The damaged file was kept.
+901|The download list could not be saved
+902|The disk may be full, or another program holds the file. {0} keeps trying.
+903|The PC shuts down in one minute. Open {0} to cancel.
+904|{0} may be damaged or not the file you expected.

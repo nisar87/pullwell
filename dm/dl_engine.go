@@ -77,7 +77,7 @@ type dlHTTPErr struct {
 }
 
 func (e dlHTTPErr) Error() string {
-	return fmt.Sprintf("the server answered %d %s", e.Code, http.StatusText(e.Code))
+	return "The website answered " + strings.TrimSpace(fmt.Sprintf("%d %s", e.Code, http.StatusText(e.Code))) + "."
 }
 
 var errDlChanged = errors.New("the file on the server changed while downloading")

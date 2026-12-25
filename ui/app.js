@@ -148,7 +148,7 @@ function infoOf(v){
   if (v.err && v.state !== 'done') out.push(esc(v.err));
   if (v.queue) out.push(`${esc(I18N.t('Queue'))}: <span data-nt dir="auto">${esc(dlQueueName(v.queue))}</span>`);
   if (v.limit > 0 && v.state !== 'done') out.push('Limit ' + bytes(v.limit) + '/s');
-  return out.join(' · ');
+  return out.map(x => `<span>${x}</span>`).join(' · '); // each part is translated on its own
 }
 // The small line under the name: the website, or why the download failed and what the checksum said. The Description
 // column says the same, but it is hidden in most window sizes.
@@ -304,7 +304,7 @@ function renderTools(){
     resume: any(v => v.state === 'paused' || v.state === 'error'),
     stop: any(v => v.state === 'downloading' || v.state === 'queued'),
     stopall: DL.items.some(v => v.state === 'downloading' || v.state === 'queued'),
-    startall: DL.items.some(v => v.state === 'paused' || v.state === 'error'),
+    startall: DL.items.some(canResume),
     del: s.length > 0,
     delfin: DL.items.some(v => v.state === 'done'),
   };
@@ -365,7 +365,8 @@ async function eachSel(action, extra, okWord){
   await loadDL();
   if (ids.length > 1 || okWord) toast(bad ? `${ids.length - bad} ${okWord || 'done'}, ${bad} could not be changed` : `${ids.length > 1 ? ids.length + ' ' : ''}${okWord || 'Done'}`, !!bad);
 }
-const canResume = v => v.state === 'paused' || v.state === 'error' || (v.state === 'queued' && v.retryAt > Date.now()/1000); // one that waits for its next try: now
+const waitsForRetry = v => v.state === 'queued' && v.retryAt > Date.now()/1000;
+const canResume = v => v.state === 'paused' || v.state === 'error' || waitsForRetry(v); // one that waits for its next try: now
 async function doResume(){
   const s = selectedItems();
   for (const v of s) { if (v.state === 'error') await api('downloads', {action:'retry', id:v.id}).catch(e => toast(e.message, true)); else if (canResume(v)) await api('downloads', {action:'resume', id:v.id}).catch(e => toast(e.message, true)); }
@@ -456,7 +457,7 @@ function rowMenu(x, y){
     {t:'Open', k:'Enter', off: !(one && one.state === 'done'), do: () => openItem(one)},
     {t:'Open folder', off: !(one && one.path), do: () => openItem(one, true)},
     '-',
-    {t: one && one.state === 'error' ? 'Try again' : 'Resume', off: !any(canResume), do: doResume},
+    {t: s.length && s.every(v => v.state === 'error') ? 'Try again' : 'Resume', off: !any(canResume), do: doResume},
     ...fixesOf(one).filter(f => f.k === 'link' || f.k === 'login').map(f => ({t: f.t, do: () => f.run(one)})),
     {t:'Pause', off: !any(v => v.state === 'downloading' || v.state === 'queued'), do: doStop},
     {t:'Start over…', off: !(one && canStartOver(one)), do: () => startOver(one)},
@@ -486,7 +487,7 @@ function listMenu(x, y){
     {t:'Add a torrent file…', do: pickTorrent},
     '-',
     {t:'Select all', k:'Ctrl+A', off: !visible.length, do: () => { visible.forEach(id => sel.add(id)); render(); }},
-    {t:'Resume all', off: !DL.items.some(v => v.state === 'paused' || v.state === 'error'), do: () => dlAct({action:'resumeAll'})},
+    {t:'Resume all', off: !DL.items.some(canResume), do: () => dlAct({action:'resumeAll'})},
     {t:'Pause all', off: !DL.items.some(v => v.state === 'downloading' || v.state === 'queued'), do: () => command('stopall')},
   ]);
 }
@@ -533,6 +534,7 @@ function checksumBox(v){
 // What can help, as the program sees it (v.fix): another link, a login for the website, another folder. The same
 // entries are in the progress sheet and in the menus.
 function fixesOf(v){
+  if (v && v.fix === 'restart' && waitsForRetry(v) && canStartOver(v)) return [{k: 'restart', t: 'Start over…', run: startOver}];
   if (!v || v.state !== 'error') return [];
   const web = /^(https?|ftp):/i.test(v.url || ''), out = [];
   if ((v.fix === 'login' || v.fix === 'link') && web) out.push({k: 'link', t: 'Paste a new link…', run: relinkBox});
@@ -629,8 +631,8 @@ function paintProgress(){
   setHTML($('#pgSeg'), dlSegBar(v));
   const rows = [
     // the state itself is shown next to the percentage; this row only carries what goes with it
-    v.state === 'error' && v.err ? ['Problem', v.err] : null,
-    v.state === 'queued' && v.retryAt > Date.now()/1000 ? ['Next try', 'in ' + dur(v.retryAt - Date.now()/1000)] : null,
+    (v.state === 'error' || waitsForRetry(v)) && v.err ? ['Problem', v.err] : null,
+    v.state === 'queued' && v.retryAt > Date.now()/1000 ? ['Next try in', dur(v.retryAt - Date.now()/1000)] : null,
     ['File size', v.size > 0 ? bytes(v.size) : 'not known yet'],
     ['Downloaded', bytes(v.done || 0) + (v.size > 0 ? ` (${pct.toFixed(1)}%)` : '')],
     ['Speed', v.state === 'downloading' ? bytes(v.speed || 0) + '/s' + (v.limit ? ' (limit ' + bytes(v.limit) + '/s)' : '') : '–'],
@@ -705,7 +707,7 @@ async function redownload(){
   await loadDL(); if (n) toast(n === 1 ? 'Downloading again' : `${n} downloading again`);
 }
 // Start over: the same download from the beginning (for example when the file on the website has changed).
-const canStartOver = v => (v.state === 'error' || v.state === 'paused') && v.done > 0 && v.kind !== 'torrent';
+const canStartOver = v => (v.state === 'error' || v.state === 'paused' || waitsForRetry(v)) && v.done > 0 && v.kind !== 'torrent';
 async function startOver(v, done){
   const r = await askBox({title:'Start this download over?', text:'The part already downloaded is deleted, and the download begins again from the start.', ok:'Start over'});
   if (r.ok) await dlAct({action:'startOver', id: v.id}, 'Started over');
@@ -757,13 +759,13 @@ const BAR_MENUS = {
       {t:'Open', k:'Enter', off: !(one && one.state === 'done'), do: () => openItem(one)},
       {t:'Open folder', off: !(one && one.path), do: () => openItem(one, true)},
       '-',
-      {t: one && one.state === 'error' ? 'Try again' : 'Resume', k:'Space', off: !any(canResume), do: doResume},
+      {t: s.length && s.every(v => v.state === 'error') ? 'Try again' : 'Resume', k:'Space', off: !any(canResume), do: doResume},
       ...fixesOf(one).filter(f => f.k === 'link' || f.k === 'login').map(f => ({t: f.t, do: () => f.run(one)})),
       {t:'Pause', k:'Space', off: !any(v => v.state === 'downloading' || v.state === 'queued'), do: doStop},
       {t:'Download again', off: !any(canRedo), do: redownload},
       {t:'Start over…', off: !(one && canStartOver(one)), do: () => startOver(one)},
       '-',
-      {t:'Resume all', off: !DL.items.some(v => v.state === 'paused' || v.state === 'error'), do: () => command('startall')},
+      {t:'Resume all', off: !DL.items.some(canResume), do: () => command('startall')},
       {t:'Pause all', off: !DL.items.some(v => v.state === 'downloading' || v.state === 'queued'), do: () => command('stopall')},
       '-',
       {t:'Queue', off: !any(v => v.state !== 'done'), sub: qs.map(qq => ({t: qq.name, chk: curQ === qq.id, do: () => eachSel('setQueue', {queue: qq.id}, 'Moved')}))},

@@ -297,7 +297,7 @@ input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px;margin:0}
 .pggrid .k{display:block;color:var(--mute);font-size:var(--fs-s)}
 .pggrid .v{display:block;font-family:var(--num);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pggrid .wide{grid-column:1/-1}
-.pggrid .wide .v{font-family:var(--sans);white-space:normal;word-break:break-all}
+.pggrid .wide .v{font-family:var(--sans);white-space:normal;overflow-wrap:anywhere}
 .pggrid .warnv{color:var(--warn)}
 .pglog{margin:12px 22px 0;padding:10px 0 0;border-top:1px solid var(--line);font-size:var(--fs-s);min-height:3.5em;color:var(--mute)}
 .pglog div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
