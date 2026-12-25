@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.17.5 (2026-12-25)
+
+Safety fixes: nothing you downloaded, and no login, gets lost or sent to the wrong place.
+
+- **Logins stay with their website.** When a download link led on to another website, Pullwell also sent it the cookies
+  and the password of the first one. Now they go only to the website they were given for, and never from https to http.
+- **An expired link no longer destroys the unfinished file.** Pressing Resume on an expired link could replace the part
+  already downloaded with the website's sign-in page and call it finished. Now the download stops, says why, and keeps
+  what you have. Give it a new link under Properties to continue, or choose the new **Start over…** in its menu.
+- **The download list and the settings cannot be wiped.** On a full disk the list could be saved as an empty file. It is
+  now written completely before it replaces the old one, and a copy of the last good version is kept and used if the file
+  is ever damaged.
+- **Downloads survive an outage.** They gave up after about 5 minutes without internet. Now they keep trying for up to 24
+  hours, and the count starts again whenever a download gets further. Resume tries a waiting download at once.
+- Loading a saved list keeps finished downloads finished; "Resume all" used to download them all again.
+- Torrent files and lists larger than about 700 KB can be added.
+- A "finished" or "checksum" notification could, rarely, show the wrong name.
+
 ## 0.17.4 (2026-12-03)
 
 - **Connections you choose are used.** A big file used to open 8 connections and add more only while the speed kept
