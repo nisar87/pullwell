@@ -594,7 +594,6 @@
 640|Saving to
 641|Link (several: one per line;
 642|and
-643|the proxy needs a port, for example 10.0.0.1:8080
 644|This website does not support resuming. If you pause, this download starts over and you lose {0}.
 645|These websites do not support resuming. If you pause, these downloads start over and you lose {0}.
 646|It is not finished.
@@ -776,8 +775,8 @@
 830|{0} (limit {1}/s)
 831|This line could not be used.
 832|These {0} lines could not be used.
-833|{0} added. This line could not be used.
-834|{0} added. These {1} lines could not be used.
+833|{0} added.
+834|{0} already in your list.
 835|Only http, https and ftp links work here.
 836|This folder is inside the download's own folder. Choose another folder.
 837|A torrent checks its files by itself: press Resume.
@@ -836,3 +835,4 @@
 890|The proxy asks for a user name and password. Type it as http://user:password@host:port
 891|Windows uses no proxy.
 892|Windows uses an automatic proxy setup script, which {0} cannot read. If downloads fail, type the proxy below.
+893|The connection stopped sending data.

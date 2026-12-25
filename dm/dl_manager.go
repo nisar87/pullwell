@@ -1070,6 +1070,8 @@ func dlFriendly(err error) (string, bool) {
 		return "Only http, https, ftp and magnet links work.", false
 	case strings.Contains(s, "refused: the link leads"):
 		return "The link leads to an address inside your own network, so " + hName() + " did not open it.", false
+	case strings.Contains(s, "connection stopped sending"):
+		return "The connection stopped sending data.", true
 	case strings.HasPrefix(s, "download stopped before"):
 		return "The download stopped before the file was complete.", true
 	}

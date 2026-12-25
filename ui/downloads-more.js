@@ -35,7 +35,7 @@ function dlOptions(){
     const body = {action:'add', urls, start, queue: $('#oQ').value, conns: +$('#oConns').value, force: true};
     const d = $('#oDir').value.trim(); if (d) body.dir = d;
     const u = $('#oUser').value; if (u) { body.user = u; body.pass = $('#oPass').value; }
-    const mir = dlRowsOf($('#oMir').value); if (mir.length) body.mirrors = mir;
+    const mir = dlRowsOf($('#oMir').value).map(withScheme); if (mir.length) body.mirrors = mir;
     const h = $('#oHash').value.trim(); if (h) body.hash = h;
     const lim = dlLimitInput($('#oLim').value); if (lim === null) return toast('Type the speed limit as a number of KB/s, or leave it empty', true);
     if (lim) body.limit = lim;
@@ -58,7 +58,7 @@ function dlGrab(){
     <div class="dfoot"><button class="btn" id="dlCancel">Close</button><button class="btn pri" id="gAdd" disabled>Download selected</button></div></div>`);
   $('#dlCancel').onclick = dlClose;
   $('#gFind').onclick = async () => {
-    const u = $('#gUrl').value.trim(); if (!u) return;
+    const u = withScheme($('#gUrl').value.trim()); if (!u) return;
     dlGrabbed = []; $('#gAdd').disabled = true; $('#gAdd').textContent = 'Download selected';
     $('#gOut').innerHTML = '<div class="hint2">Looking…</div>';
     try {
@@ -125,10 +125,10 @@ async function dlProps(id){
     const r2 = r1 !== null ? await dlAct({action:'setConns', id, conns: +$('#pC').value}) : null;
     const lim = dlLimitInput($('#pLim').value); if (lim === null) return toast('Type the speed limit as a number of KB/s, or leave it empty', true);
     const r2b = r2 !== null ? await dlAct({action:'limit', id, limitBytes: lim}) : null;
-    const r3 = r2b !== null ? await dlAct({action:'setMirrors', id, urls: dlRowsOf($('#pM').value)}, 'Saved') : null;
+    const r3 = r2b !== null ? await dlAct({action:'setMirrors', id, urls: dlRowsOf($('#pM').value).map(withScheme)}, 'Saved') : null;
     if (r3 !== null) dlClose();
   };
-  $('#pRelink').onclick = async () => { const u = $('#pLink').value.trim(); if (!u) return; const r = await dlAct({action:'relink', id, url: u}, 'Link changed'); if (r !== null) dlClose(); };
+  $('#pRelink').onclick = async () => { const u = $('#pLink').value.trim(); if (!u) return; const r = await dlAct({action:'relink', id, url: withScheme(u)}, 'Link changed'); if (r !== null) dlClose(); };
 }
 
 /* ----- queues ----- */

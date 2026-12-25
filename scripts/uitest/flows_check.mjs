@@ -107,13 +107,34 @@ const newIds = (await items()).filter(v => /\/3[12]KB$/.test(v.url) && !v.url.in
 const selNow = await js(`({view: view.k, sel: [...sel].sort(), seen: (() => { const r = document.querySelector('tr[data-id="${newIds[0]}"]'); if (!r) return false; const b = r.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; })()})`);
 check('added downloads are selected and shown', newIds.length === 2 && selNow.view === 'all' && JSON.stringify(selNow.sel) === JSON.stringify(newIds) && selNow.seen, JSON.stringify(selNow));
 // a link without https:// is understood; a bad one keeps the box and the text, and says why
-const ws1 = await js(`['www.example.com/a.zip','example.com:8080/x','files.example.com/a[1-3].zip','magnet:?xt=urn:btih:1','http://a.b/c','example.com','just words/here','C:/file.zip','name.zip'].map(withScheme)`);
-check('https:// is added only to a plain domain/path', JSON.stringify(ws1) === JSON.stringify(['https://www.example.com/a.zip','https://example.com:8080/x','https://files.example.com/a[1-3].zip','magnet:?xt=urn:btih:1','http://a.b/c','example.com','just words/here','C:/file.zip','name.zip']), JSON.stringify(ws1));
+const ws1 = await js(`['www.example.com/a.zip','example.com:8080/x','files.example.com/a[1-3].zip','magnet:?xt=urn:btih:1','http://a.b/c','example.com','just words/here','C:/file.zip','name.zip','127.0.0.1:8901/a.zip'].map(withScheme)`);
+check('https:// is added only to a plain domain/path', JSON.stringify(ws1) === JSON.stringify(['https://www.example.com/a.zip','https://example.com:8080/x','https://files.example.com/a[1-3].zip','magnet:?xt=urn:btih:1','http://a.b/c','example.com','just words/here','C:/file.zip','name.zip','http://127.0.0.1:8901/a.zip']), JSON.stringify(ws1));
 await js(`addDialog('not a link')`); await sleep(200);
 await js(`document.querySelector('#addOk').click()`); await sleep(1500);
 const badAdd = await js(`({text: (document.querySelector('#addUrl') || {}).value, err: (document.querySelector('#addErr') || {}).textContent, shown: !!document.querySelector('#addErr') && document.querySelector('#addErr').getClientRects().length > 0})`);
 check('a bad link keeps the box, the text, and says why', badAdd.text === 'not a link' && badAdd.shown && badAdd.err.length > 5, JSON.stringify(badAdd));
 await js('dlClose()');
+// several lines: the good ones are added, the others stay in the box with the reason
+await js(`submitLinks(${JSON.stringify(fx + '/file/41KB\ngarbage\nmagnet:?dn=x')})`); await sleep(1500);
+const rest = await js(`({text: (document.querySelector('#addUrl') || {}).value, err: (document.querySelector('#addErr') || {}).textContent})`);
+check('lines that are no links stay in the box', rest.text === 'garbage\nmagnet:?dn=x' && rest.err === '1 added. These 2 lines could not be used.' && (await items()).some(v => v.url.endsWith('/41KB')), JSON.stringify(rest));
+await js(`dlOptions(); document.querySelector('#oUrl').value = ${JSON.stringify(fx + '/file/42KB\nrubbish')}; document.querySelector('#oGo').click()`); await sleep(1500);
+check('the same in Add with options', (await js(`(document.querySelector('#oUrl') || {}).value`)) === 'rubbish');
+await js('dlClose()');
+// Find links: a search that fails leaves nothing to download
+await js(`dlGrab(); dlGrabbed = [{url: 'http://x.example/a'}]; document.querySelector('#gAdd').disabled = false; document.querySelector('#gAdd').textContent = 'Download 1 file'; document.querySelector('#gUrl').value = 'garbage'; document.querySelector('#gFind').click()`); await sleep(1500);
+check('Find links: a failed search switches the button off', await js(`document.querySelector('#gAdd').disabled && document.querySelector('#gAdd').textContent === 'Download selected' && !dlGrabbed.length && !!document.querySelector('#gOut .note.bad')`));
+await js('dlClose()');
+// repairing: a wrong login is replaced from the download itself, a changed file offers Start over
+await call({action: 'add', url: `${fx}/auth/43KB`, user: 'me', pass: 'wrong', force: true}); await sleep(3000);
+const wl = (await items()).find(v => v.url.endsWith('/auth/43KB'));
+check('a wrong login offers "Add a login…"', wl.state === 'error' && await js(`fixesOf(DL.items.find(v => v.id === '${wl.id}')).some(f => f.k === 'login')`), wl.state + ' ' + wl.fix);
+await js(`fixesOf(DL.items.find(v => v.id === '${wl.id}')).find(f => f.k === 'login').run(DL.items.find(v => v.id === '${wl.id}'))`); await sleep(600);
+await js(`document.querySelector('#lgUser').value = 'user'; document.querySelector('#lgPass').value = 'pass'; document.querySelector('#lgSave').click()`); await sleep(800);
+await js(`dlClose()`); await call({action: 'retry', id: wl.id}); await sleep(3000);
+check('that login replaces the wrong one', (await items()).find(v => v.id === wl.id).state === 'done');
+await call({action: 'loginRemove', host: new URL(fx).hostname}).catch(() => {});
+check('a changed file offers "Start over…"', (await js(`fixesOf({id: 'x', state: 'error', fix: 'restart', url: 'http://a.b/c', kind: '', done: 5}).map(f => f.t).join()`)) === 'Start over…');
 // Space pauses and resumes a running download
 await call({action: 'add', url: `${fx}/slow/5MB?bps=50000`, force: true}); await sleep(1500);
 const sl = (await items()).find(v => v.url.includes('slow/5MB'));

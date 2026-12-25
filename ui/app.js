@@ -890,7 +890,8 @@ function askBox({title, text, ok = 'OK', danger = false, check = '', checked = f
 /* ---------- adding downloads ---------- */
 const linksIn = text => (text || '').split(/\s*[\r\n]+\s*/).map(s => s.trim()).filter(s => s);
 // "www.example.com/file.zip" is plainly a link without its beginning; anything less clear stays as it was typed
-const withScheme = s => /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(:\d+)?\/\S+$/i.test(s) ? 'https://' + s : s;
+const withScheme = s => /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(:\d+)?\/\S+$/i.test(s) ? 'https://' + s 
+  : /^(\d{1,3}\.){3}\d{1,3}(:\d+)?\/\S+$/.test(s) ? 'http://' + s : s;   // an address in numbers seldom has a certificate
 // err: why the text in the box could not be used
 function addDialog(prefill, err){
   dlDialog(`<div class="card" role="dialog" aria-modal="true" aria-label="Add a download" style="max-width:600px"><h3>Add a download</h3>
@@ -910,7 +911,7 @@ function addDialog(prefill, err){
 // some lines of a longer text were no links: said, and left in the box
 function badLines(r){
   const n = (r.added || []).length, b = r.bad.length;
-  return (n ? `${n} added. ` : '') + (b === 1 ? 'This line could not be used.' : `These ${b} lines could not be used.`);
+  return (n ? `${n} added. ` : '') + (r.skipped ? `${r.skipped} already in your list. ` : '') + (b === 1 ? 'This line could not be used.' : `These ${b} lines could not be used.`);
 }
 async function submitLinks(text){
   const links = linksIn(text).map(withScheme);

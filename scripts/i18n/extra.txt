@@ -158,8 +158,8 @@ The file is not in the download folder
 {0} (limit {1}/s)
 This line could not be used.
 These {0} lines could not be used.
-{0} added. This line could not be used.
-{0} added. These {1} lines could not be used.
+{0} added.
+{0} already in your list.
 Only http, https and ftp links work here.
 This folder is inside the download's own folder. Choose another folder.
 A torrent checks its files by itself: press Resume.
@@ -214,3 +214,4 @@ Proxies of the kind "{0}" are not supported. Use http or socks5.
 Could not reach github.com: {0}
 Windows uses no proxy.
 Windows uses an automatic proxy setup script, which {0} cannot read. If downloads fail, type the proxy below.
+The connection stopped sending data.
