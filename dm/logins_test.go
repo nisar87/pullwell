@@ -204,3 +204,30 @@ func TestResumeNeverReplacesALoginOrGivesItToAnotherSite(t *testing.T) {
 		}
 	}
 }
+
+func TestAChangedOrRemovedSavedLoginIsFollowedOnResume(t *testing.T) {
+	newTestMgr(t, newSimEnv())
+	if err := savedLogins.set("example.com", "saved", "old"); err != nil {
+		t.Fatal(err)
+	}
+	before := dlWithSavedLogin("https://example.com/f", map[string]string{"Cookie": "a=b"})
+	e := &dlEntry{}
+	e.URL, e.Header = "https://example.com/f", before
+	if err := savedLogins.set("example.com", "saved", "new"); err != nil {
+		t.Fatal(err)
+	}
+	e.useSavedLogin()
+	if e.Header["Authorization"] != dlBasicAuth("saved", "new") || e.Header[authScopeKey] != "example.com" || e.Header["Cookie"] != "a=b" {
+		t.Fatal("the changed login was not used")
+	}
+	if before["Authorization"] != dlBasicAuth("saved", "old") {
+		t.Fatal("the header map in use by a running download was changed")
+	}
+	if err := savedLogins.remove("example.com"); err != nil {
+		t.Fatal(err)
+	}
+	e.useSavedLogin()
+	if e.Header["Authorization"] != "" || e.Header[authScopeKey] != "" || e.Header["Cookie"] != "a=b" {
+		t.Fatal("a removed login is still used")
+	}
+}

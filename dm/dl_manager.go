@@ -1251,11 +1251,22 @@ func (m *dlManager) resume(id string) error {
 }
 
 // useSavedLogin gives a download that is started again the login saved for its website since it was added, by the same
-// rule as when it is added. A login it already has (typed, in the link, or sent by the browser) is never replaced.
+// rule as when it is added. A login that came from the saved ones is looked up again, as it may have been changed or
+// removed; any other (typed, in the link, or sent by the browser) is never replaced.
 func (e *dlEntry) useSavedLogin() {
-	if e.Kind != "torrent" {
-		e.Header = dlWithSavedLogin(e.URL, e.Header)
+	if e.Kind == "torrent" {
+		return
 	}
+	h := e.Header
+	if h[authScopeKey] != "" {
+		h = make(map[string]string, len(e.Header))
+		for k, v := range e.Header {
+			if k != authScopeKey && !strings.EqualFold(k, "Authorization") {
+				h[k] = v
+			}
+		}
+	}
+	e.Header = dlWithSavedLogin(e.URL, h)
 }
 
 // dlUnfinishedFiles lists everything an unfinished download (not a torrent) may have next to its final path.
