@@ -66,6 +66,7 @@ type dlItem struct {
 	Err      string            `json:"err"`
 	Detail   string            `json:"detail"` // technical text, shown on hover
 	Note     string            `json:"note"`
+	Fix      string            `json:"fix,omitempty"` // what can help after Err: "login", "link", "folder" or ""
 	Lines    []string          `json:"lines"`
 	Added    int64             `json:"added"`
 	Finished int64             `json:"finished"`
@@ -101,6 +102,7 @@ type dlEntry struct {
 	mirrorTries int
 	prog        dlProgress
 	doneCh      chan struct{}
+	moving      bool // setDir is copying the partial file to another drive: it must not start or be removed meanwhile
 }
 
 type dlView struct {
@@ -416,7 +418,7 @@ func (m *dlManager) save() {
 func dlCleanDir(d string) (string, error) {
 	d = strings.TrimSpace(d)
 	if !filepath.IsAbs(d) || strings.HasPrefix(d, `\\.\`) || strings.HasPrefix(d, `\\?\`) || strings.ContainsRune(d, 0) {
-		return "", errors.New("choose a full folder path, for example C:\\Downloads")
+		return "", errors.New("Choose a full folder path, for example C:\\Downloads")
 	}
 	return filepath.Clean(d), nil
 }
@@ -424,14 +426,17 @@ func dlCleanDir(d string) (string, error) {
 func dlCleanURL(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || len(raw) > 8000 {
-		return "", errors.New("that is not a valid link")
+		return "", errors.New("That is not a valid link.")
 	}
 	u, err := url.Parse(raw)
 	if err == nil && strings.EqualFold(u.Scheme, "ftps") {
 		return "", errFTPS
 	}
+	if err == nil && strings.EqualFold(u.Scheme, "magnet") { // a mirror or a new link; adding one takes another way
+		return "", errors.New("A magnet link cannot be used here.")
+	}
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https" && u.Scheme != "ftp") || u.Hostname() == "" {
-		return "", errors.New("only http, https and ftp links can be downloaded")
+		return "", errors.New("Only http, https, ftp and magnet links work.")
 	}
 	return u.String(), nil
 }
@@ -474,7 +479,7 @@ type dlAdd struct {
 	Open    bool              `json:"openWhenDone"` // open the file when it has finished
 }
 
-var errDlDuplicate = errors.New("this link is already in your list")
+var errDlDuplicate = errors.New("This link is already in your list.")
 
 // dlCleanHash accepts "sha256:abc..." or bare hex and returns "algo:hex" (md5, sha1, sha256, sha512 by length).
 func dlCleanHash(h string) (string, error) {
@@ -487,7 +492,7 @@ func dlCleanHash(h string) (string, error) {
 	}
 	for _, r := range h {
 		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') {
-			return "", errors.New("the checksum should be letters a-f and digits only")
+			return "", errors.New("The checksum should be letters a-f and digits only.")
 		}
 	}
 	switch len(h) {
@@ -500,7 +505,7 @@ func dlCleanHash(h string) (string, error) {
 	case 128:
 		return "sha512:" + h, nil
 	}
-	return "", errors.New("the checksum has the wrong length (MD5, SHA-1, SHA-256 or SHA-512)")
+	return "", errors.New("The checksum has the wrong length (MD5, SHA-1, SHA-256 or SHA-512).")
 }
 
 // dlWholeStream: Facebook and Instagram play a video in pieces and the page asks for each with "bytestart" and
@@ -581,10 +586,10 @@ func (m *dlManager) add(a dlAdd) (*dlItem, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if a.Queue != "" && m.cfg.queue(a.Queue) == nil {
-		return nil, errors.New("that queue does not exist")
+		return nil, errors.New("That queue does not exist.")
 	}
 	if len(m.items) >= 5000 {
-		return nil, errors.New("the list is full (5000 downloads): clear the finished ones first")
+		return nil, errors.New("The list is full (5000 downloads): clear the finished ones first.")
 	}
 	if !a.Force {
 		for _, o := range m.items {
@@ -673,20 +678,6 @@ func (m *dlManager) pickPath(e *dlEntry, info dlInfo) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("cannot create the folder %s: %v", dir, err)
 	}
-	taken := func(p string) bool {
-		if _, err := os.Stat(p); err == nil {
-			return true
-		}
-		if _, err := os.Stat(dlPartPath(p)); err == nil {
-			return true
-		}
-		for _, o := range m.items {
-			if o != e && o.Path == p {
-				return true
-			}
-		}
-		return false
-	}
 	var p string
 	mode := m.cfg.OnExists
 	if e.Kind == "torrent" && mode == "overwrite" {
@@ -708,12 +699,30 @@ func (m *dlManager) pickPath(e *dlEntry, info dlInfo) (string, error) {
 			return "", dlStreamErr("A file with this name is already in the folder, so this download was skipped.")
 		}
 	default:
-		p = dlUniquePath(dir, name, taken)
+		p = dlUniquePath(dir, name, m.pathTaken(e))
 	}
 	e.Path, e.Name = p, filepath.Base(p)
 	e.Category = e.cat(e.Name)
 	m.dirty = true
 	return p, nil
+}
+
+// pathTaken says (with the lock held) whether a path is already used by a file, a partial file or another download.
+func (m *dlManager) pathTaken(e *dlEntry) func(string) bool {
+	return func(p string) bool {
+		if _, err := os.Stat(p); err == nil {
+			return true
+		}
+		if _, err := os.Stat(dlPartPath(p)); err == nil {
+			return true
+		}
+		for _, o := range m.items {
+			if o != e && o.Path == p {
+				return true
+			}
+		}
+		return false
+	}
 }
 
 func (e *dlEntry) nameFixed() bool { return e.Named }
@@ -839,6 +848,7 @@ func (m *dlManager) finishRun(e *dlEntry, t dlRunner, err error) {
 		msg, retry := dlFriendly(err)
 		e.Err, e.Detail, e.Note = msg, dlFmtErr(err), ""
 		class := dlErrClass(err)
+		e.Fix = dlFixFor(class, err)
 		evt(e, "problem at %d%%: %s (retry %d, will try again: %v)", pctOf(e.Done, e.Size), class, e.Retries, retry)
 		hCount("download.problem." + class)
 		m.elog(e, "Problem: %s", msg)
@@ -866,6 +876,22 @@ func (m *dlManager) finishRun(e *dlEntry, t dlRunner, err error) {
 	}
 }
 
+// dlFixFor says what the person can change so a failed download works, for the buttons next to the message.
+func dlFixFor(class string, err error) string {
+	switch class {
+	case "http-401", "http-403":
+		return "login"
+	case "http-404", "http-410":
+		return "link"
+	case "disk-full", "cannot-write", "no-permission", "folder-gone", "path-too-long":
+		return "folder"
+	}
+	if strings.Contains(err.Error(), "cannot create the folder") {
+		return "folder"
+	}
+	return ""
+}
+
 // dlFriendly turns an error into words a person understands. The bool says whether trying again could help.
 func dlFriendly(err error) (string, bool) {
 	var he dlHTTPErr
@@ -882,7 +908,7 @@ func dlFriendly(err error) (string, bool) {
 			if he.Server != "" {
 				why += ", " + he.Server
 			}
-			return "The website refused the download (it may need you to sign in, or the link expired). Open the page in your browser and add the link again." + why + "]", false
+			return "The website refused the download. You may need to sign in, or the link has expired." + why + "]", false
 		case 404, 410:
 			return "The file was not found on the website. The link may be old.", false
 		case 429, 503:
@@ -899,11 +925,11 @@ func dlFriendly(err error) (string, bool) {
 	case strings.Contains(s, "not enough space"), strings.Contains(s, "no space left"), strings.Contains(s, "disk is full"), strings.Contains(s, "There is not enough space"):
 		return "The disk is full. Free some space and press Resume.", false
 	case strings.Contains(s, "cannot write"), strings.Contains(s, "cannot create the folder"), strings.Contains(s, "Access is denied"), strings.Contains(s, "permission denied"):
-		return hName() + " cannot write to the download folder. Choose another folder in the Downloads settings.", false
+		return hName() + " cannot save to this folder. Choose another folder, then press Resume.", false
 	case strings.Contains(s, "filename or extension is too long"), strings.Contains(s, "file name too long"):
-		return "The file name or the folder path is too long for Windows. Choose a shorter folder, or rename the download in its Properties.", false
+		return "The file name or folder path is too long for Windows. Choose a folder with a shorter path, or rename the download.", false
 	case strings.Contains(s, "cannot find the path specified"), strings.Contains(s, "device is not ready"):
-		return "The download folder is not there any more (a removed drive, or a deleted folder). Choose another folder in the Downloads settings, or reconnect the drive and press Resume.", false
+		return "The download folder is missing. Reconnect the drive or choose another folder, then press Resume.", false
 	case strings.Contains(s, "only http and https"), strings.Contains(s, "refused: the link leads"):
 		return s, false
 	}
@@ -999,7 +1025,7 @@ func (m *dlManager) loop() {
 				if active >= m.cfg.MaxActive {
 					break
 				}
-				if e.State == "queued" && !e.running && e.RetryAt <= unix && e.StartAt <= unix && m.queueBlock(e, now) == "" {
+				if e.State == "queued" && !e.running && !e.moving && e.RetryAt <= unix && e.StartAt <= unix && m.queueBlock(e, now) == "" {
 					if q := m.cfg.queue(e.Queue); q != nil && q.MaxActive > 0 && perQ[e.Queue] >= q.MaxActive {
 						e.Note = "Waiting for a free place in queue \"" + q.Name + "\""
 						continue
@@ -1192,7 +1218,7 @@ func (m *dlManager) pause(id string) error {
 	defer m.mu.Unlock()
 	e := m.find(id)
 	if e == nil {
-		return errors.New("download not found")
+		return errors.New("Download not found.")
 	}
 	switch {
 	case e.running:
@@ -1210,17 +1236,33 @@ func (m *dlManager) resume(id string) error {
 	defer m.mu.Unlock()
 	e := m.find(id)
 	if e == nil {
-		return errors.New("download not found")
+		return errors.New("Download not found.")
 	}
 	if e.State == "paused" || e.State == "error" {
 		e.State, e.Err, e.Retries, e.RetryAt = "queued", "", 0, 0
 		if e.running { // a pause is still finishing: it will start from the loop
 			e.State = "paused"
-			return errors.New("still pausing, try again in a second")
+			return errors.New("Still pausing, try again in a second.")
 		}
+		e.useSavedLogin()
 	}
 	m.dirty = true
 	return nil
+}
+
+// useSavedLogin gives a download that is started again the login saved for its website since it was added, by the same
+// rule as when it is added. A login it already has (typed, in the link, or sent by the browser) is never replaced.
+func (e *dlEntry) useSavedLogin() {
+	if e.Kind != "torrent" {
+		e.Header = dlWithSavedLogin(e.URL, e.Header)
+	}
+}
+
+// dlUnfinishedFiles lists everything an unfinished download (not a torrent) may have next to its final path.
+func dlUnfinishedFiles(final string) []string {
+	audio := final + ".audio"
+	return []string{dlPartPath(final), dlStatePath(final), hlsDir(final), hlsStatePath(final), hlsDir(audio), hlsStatePath(audio),
+		audio + ".aac", audio + ".aac.part", audio + ".m4a", audio + ".m4a.part"}
 }
 
 // remove takes a download off the list. deleteFiles also deletes the finished file or the partial one.
@@ -1229,7 +1271,11 @@ func (m *dlManager) remove(id string, deleteFiles bool) error {
 	e := m.find(id)
 	if e == nil {
 		m.mu.Unlock()
-		return errors.New("download not found")
+		return errors.New("Download not found.")
+	}
+	if e.moving {
+		m.mu.Unlock()
+		return errDlMoving
 	}
 	var wait chan struct{}
 	if e.running {
@@ -1256,15 +1302,8 @@ func (m *dlManager) remove(id string, deleteFiles bool) error {
 		m.dropTorrentFiles(e, deleteFiles)
 	} else if e.Path != "" {
 		if e.State != "done" { // unfinished: the partial files are of no use any more
-			_ = os.Remove(dlPartPath(e.Path))
-			_ = os.Remove(dlStatePath(e.Path))
-			_ = os.RemoveAll(hlsDir(e.Path))
-			_ = os.Remove(hlsStatePath(e.Path))
-			_ = os.RemoveAll(hlsDir(e.Path + ".audio"))
-			_ = os.Remove(hlsStatePath(e.Path + ".audio"))
-			for _, x := range []string{".aac", ".m4a"} {
-				_ = os.Remove(e.Path + ".audio" + x)
-				_ = os.Remove(e.Path + ".audio" + x + ".part")
+			for _, p := range dlUnfinishedFiles(e.Path) {
+				_ = os.RemoveAll(p)
 			}
 		} else if deleteFiles {
 			_ = os.Remove(e.Path)
@@ -1304,7 +1343,7 @@ func (m *dlManager) setConfig(c dlConfig) error {
 	c.Dir = d
 	if err := os.MkdirAll(c.Dir, 0o755); err != nil {
 		hLog("settings refused: cannot create the download folder (%s)", dlErrClass(err))
-		return fmt.Errorf("cannot create that folder: %v", err)
+		return fmt.Errorf("Cannot create that folder: %v", err)
 	}
 	f, err := os.CreateTemp(c.Dir, ".nm-test-*")
 	if err != nil {
@@ -1316,14 +1355,14 @@ func (m *dlManager) setConfig(c dlConfig) error {
 	for cat, dir := range c.CatDirs {
 		d, err := dlCleanDir(dir)
 		if err != nil {
-			return fmt.Errorf("folder for %s: %v", cat, err)
+			return fmt.Errorf("Folder for %s: %v", cat, err)
 		}
 		c.CatDirs[cat] = d
 	}
 	for i := range c.SiteRules {
 		d, err := dlCleanDir(c.SiteRules[i].Dir)
 		if err != nil {
-			return fmt.Errorf("folder for %s: %v", c.SiteRules[i].Site, err)
+			return fmt.Errorf("Folder for %s: %v", c.SiteRules[i].Site, err)
 		}
 		c.SiteRules[i].Dir = d
 	}
@@ -1443,7 +1482,7 @@ func (m *dlManager) move(id, where string) error {
 		}
 	}
 	if idx < 0 {
-		return errors.New("download not found")
+		return errors.New("Download not found.")
 	}
 	e := m.items[idx]
 	to := idx
@@ -1457,7 +1496,7 @@ func (m *dlManager) move(id, where string) error {
 	case "bottom":
 		to = len(m.items) - 1
 	default:
-		return errors.New("unknown move")
+		return errors.New("Unknown move.")
 	}
 	if to < 0 || to >= len(m.items) || to == idx {
 		return nil
@@ -1477,7 +1516,7 @@ func (m *dlManager) setLimit(id string, limit float64) error {
 	defer m.mu.Unlock()
 	e := m.find(id)
 	if e == nil {
-		return errors.New("download not found")
+		return errors.New("Download not found.")
 	}
 	e.Limit = limit
 	if e.task != nil {

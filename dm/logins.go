@@ -80,7 +80,7 @@ func dlLoginHost(in string) (string, error) {
 	if strings.Contains(h, "://") {
 		u, err := url.Parse(h)
 		if err != nil {
-			return "", errors.New("that is not a website address")
+			return "", errors.New("That is not a website address.")
 		}
 		h = u.Hostname()
 	} else {
@@ -96,7 +96,7 @@ func dlLoginHost(in string) (string, error) {
 	}
 	h = strings.Trim(h, ".[]")
 	if h == "" || len(h) > 253 || strings.ContainsAny(h, " \t\r\n\\\"'<>") {
-		return "", errors.New("type the website, for example example.com")
+		return "", errors.New("Type the website, for example example.com.")
 	}
 	return h, nil
 }
@@ -107,14 +107,14 @@ func (s *dlLogins) set(host, user, pass string) error {
 		return err
 	}
 	if user == "" || len(user) > 200 || strings.ContainsAny(user, "\r\n:") {
-		return errors.New("type the user name (it cannot contain a colon)")
+		return errors.New("Type the user name (it cannot contain a colon).")
 	}
 	if len(pass) > 500 || strings.ContainsAny(pass, "\r\n") {
-		return errors.New("that password is not usable")
+		return errors.New("That password is not usable.")
 	}
 	sealed, err := dlSeal([]byte(pass))
 	if err != nil {
-		return errors.New("the password could not be stored safely: " + err.Error())
+		return errors.New("The password could not be stored safely: " + err.Error())
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -128,7 +128,7 @@ func (s *dlLogins) set(host, user, pass string) error {
 	}
 	if !found {
 		if len(s.recs) >= 500 {
-			return errors.New("too many saved logins (500 at most)")
+			return errors.New("Too many saved logins (500 at most).")
 		}
 		s.recs = append(s.recs, rec)
 	}

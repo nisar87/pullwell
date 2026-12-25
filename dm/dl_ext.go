@@ -140,16 +140,17 @@ func (s *extStore) saveLocked() {
 
 func extHash(tok string) string { h := sha256.Sum256([]byte(tok)); return hex.EncodeToString(h[:]) }
 
-// newCode makes a one-time code that is valid for two minutes (a new one replaces the old one).
+// newCode makes a one-time code that is valid for ten minutes, long enough to install the extension from a store
+// (a new one replaces the old one, and five wrong tries end it).
 func (s *extStore) newCode() (string, time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	d := randomHex(5) // 10 hex letters, read out as groups of 5
-	s.code, s.codeExp, s.tries = d, time.Now().Add(2*time.Minute), 0
+	s.code, s.codeExp, s.tries = d, time.Now().Add(10*time.Minute), 0
 	return d, s.codeExp
 }
 
-var errExtCode = errors.New("that code is wrong or has expired")
+var errExtCode = errors.New("That code is wrong or has expired.")
 
 func (s *extStore) pair(code, name string) (string, error) {
 	s.mu.Lock()
@@ -181,7 +182,7 @@ func (s *extStore) pair(code, name string) (string, error) {
 	}
 	s.Browsers = kept
 	if len(s.Browsers) >= 8 {
-		return "", errors.New("too many browsers are paired; remove one first")
+		return "", errors.New("Too many browsers are paired; remove one first.")
 	}
 	tok := randomHex(32)
 	s.Browsers = append(s.Browsers, extBrowser{ID: randomHex(4), Name: name, Hash: extHash(tok), Created: time.Now().Unix()})
@@ -196,7 +197,7 @@ var (
 	HostOriginOK func(origin string) bool
 )
 
-var errExtHost = errors.New("not allowed")
+var errExtHost = errors.New("Not allowed.")
 
 // pairDirect pairs a browser without a typed code. The caller is the browser's starter (native messaging): the browser
 // itself has checked which extension asked, and the starter proves it is this program's by the key in the data folder.
@@ -282,7 +283,7 @@ func (s *extStore) revoke(id string) {
 
 func (s *extStore) setConfig(minMB int, off, noAsk bool) error {
 	if minMB < 0 || minMB > 100000 {
-		return errors.New("the minimum size must be between 0 and 100000 MB")
+		return errors.New("The minimum size must be between 0 and 100000 MB.")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -578,7 +579,7 @@ func dlRefuseLocalTarget(link string) error {
 	}
 	host := u.Hostname()
 	if dlLocalHost(host) {
-		return errors.New("the link leads to an address inside your own network")
+		return errors.New("The link leads to an address inside your own network.")
 	}
 	if net.ParseIP(host) != nil {
 		return nil
@@ -591,7 +592,7 @@ func dlRefuseLocalTarget(link string) error {
 	}
 	for _, ip := range ips {
 		if dlPrivateIP(ip) {
-			return errors.New("the link leads to an address inside your own network")
+			return errors.New("The link leads to an address inside your own network.")
 		}
 	}
 	return nil

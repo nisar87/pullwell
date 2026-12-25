@@ -76,7 +76,7 @@ func (m *dlManager) addTorrent(a dlAdd) (*dlItem, error) {
 	case a.Torrent != "":
 		b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(a.Torrent))
 		if err != nil || len(b) > 16<<20 {
-			return nil, errors.New("that is not a usable .torrent file")
+			return nil, errors.New("That is not a usable .torrent file.")
 		}
 		meta, err = btParseTorrent(b)
 		if err != nil {
@@ -130,13 +130,13 @@ func (m *dlManager) addTorrent(a dlAdd) (*dlItem, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.cfg.NoTorrents {
-		return nil, errors.New("Torrents are switched off in the download settings.")
+		return nil, errors.New("Torrents are turned off. Turn them on in Options, Torrents.")
 	}
 	if a.Queue != "" && m.cfg.queue(a.Queue) == nil {
-		return nil, errors.New("that queue does not exist")
+		return nil, errors.New("That queue does not exist.")
 	}
 	if len(m.items) >= 5000 {
-		return nil, errors.New("the list is full (5000 downloads): clear the finished ones first")
+		return nil, errors.New("The list is full (5000 downloads): clear the finished ones first.")
 	}
 	if !a.Force {
 		for _, o := range m.items {
@@ -175,7 +175,7 @@ func (m *dlManager) addTorrent(a dlAdd) (*dlItem, error) {
 			}
 			if !any {
 				m.seq--
-				return nil, errors.New("choose at least one file")
+				return nil, errors.New("Choose at least one file.")
 			}
 			if !all {
 				e.Select = append([]bool(nil), a.Select...)
@@ -265,7 +265,7 @@ func (m *dlManager) torrentFiles(id string) (map[string]any, error) {
 	defer m.mu.Unlock()
 	e := m.find(id)
 	if e == nil || e.Kind != "torrent" {
-		return nil, errors.New("torrent not found")
+		return nil, errors.New("Torrent not found.")
 	}
 	out := map[string]any{"files": e.Files, "select": e.Select}
 	if h := btHashOfLink(e.URL); h != "" {
@@ -282,15 +282,15 @@ func (m *dlManager) setSelect(id string, sel []bool) error {
 	e := m.find(id)
 	if e == nil || e.Kind != "torrent" {
 		m.mu.Unlock()
-		return errors.New("torrent not found")
+		return errors.New("Torrent not found.")
 	}
 	if len(e.Files) == 0 {
 		m.mu.Unlock()
-		return errors.New("the files of this torrent are not known yet")
+		return errors.New("The files of this torrent are not known yet.")
 	}
 	if len(sel) != len(e.Files) {
 		m.mu.Unlock()
-		return errors.New("the list of files does not match")
+		return errors.New("The list of files does not match.")
 	}
 	any := false
 	for _, s := range sel {
@@ -298,7 +298,7 @@ func (m *dlManager) setSelect(id string, sel []bool) error {
 	}
 	if !any {
 		m.mu.Unlock()
-		return errors.New("choose at least one file")
+		return errors.New("Choose at least one file.")
 	}
 	all := true
 	for _, s := range sel {
@@ -365,11 +365,11 @@ func (m *dlManager) torrentPreview(b64 string) (map[string]any, error) {
 	off := m.cfg.NoTorrents
 	m.mu.Unlock()
 	if off {
-		return nil, errors.New("Torrents are switched off in the download settings.")
+		return nil, errors.New("Torrents are turned off. Turn them on in Options, Torrents.")
 	}
 	b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(b64))
 	if err != nil || len(b) == 0 || len(b) > 16<<20 {
-		return nil, errors.New("that is not a usable .torrent file")
+		return nil, errors.New("That is not a usable .torrent file.")
 	}
 	meta, err := btParseTorrent(b)
 	if err != nil {

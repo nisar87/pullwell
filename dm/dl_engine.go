@@ -639,7 +639,7 @@ func (t *dlTask) Run(ctx context.Context) error {
 	if !t.info.Ranges || t.info.Size < 0 {
 		t.stream = true
 		t.single = true
-		t.setNote("This site does not allow splitting the file, so one connection is used")
+		t.setNote("This site allows only one connection per file.")
 		err := t.runStream()
 		if err != nil {
 			return err
@@ -647,7 +647,7 @@ func (t *dlTask) Run(ctx context.Context) error {
 		return t.finish()
 	}
 	if t.single {
-		t.setNote("This site only accepts one connection address (learned earlier), so one line is used")
+		t.setNote("This site accepts the file from one address only.")
 	}
 
 	// 2. work
@@ -1233,7 +1233,7 @@ func (t *dlTask) checkRefused() bool {
 			if x.okPieces == 0 && x.refusals >= 2 && !x.rejected && !x.dead { // refused more than once, while another line works
 				x.rejected = true
 				x.cancel()
-				t.note = "A line was left out: this site only accepts the file from one address"
+				t.note = "This site accepts the file from one address only."
 				goSafe("lock", func() { t.env.LockHost(dlHostOf(t.spec.URL)) })
 				stop = true
 			}

@@ -71,14 +71,14 @@ func dlIsMetalink(link string) bool {
 func parseMetalink(data []byte) ([]metaEntry, error) {
 	var d mlDoc
 	if err := xml.Unmarshal(data, &d); err != nil || !strings.EqualFold(d.XMLName.Local, "metalink") {
-		return nil, errors.New("that is not a Metalink file")
+		return nil, errors.New("That is not a Metalink file.")
 	}
 	files := append(d.Files, d.Wrapped.Files...)
 	if len(files) == 0 {
-		return nil, errors.New("the Metalink file lists no files")
+		return nil, errors.New("The Metalink file lists no files.")
 	}
 	if len(files) > 100 {
-		return nil, errors.New("the Metalink file lists too many files (100 at most)")
+		return nil, errors.New("The Metalink file lists too many files (100 at most).")
 	}
 	var out []metaEntry
 	for _, f := range files {
@@ -129,7 +129,7 @@ func parseMetalink(data []byte) ([]metaEntry, error) {
 		out = append(out, e)
 	}
 	if len(out) == 0 {
-		return nil, errors.New("the Metalink file has no web or FTP addresses to download from")
+		return nil, errors.New("The Metalink file has no web or FTP addresses to download from.")
 	}
 	return out, nil
 }
@@ -138,7 +138,7 @@ func parseMetalink(data []byte) ([]metaEntry, error) {
 func (m *dlManager) fetchSmall(link string, hdr map[string]string) ([]byte, error) {
 	lines := m.lines()
 	if len(lines) == 0 {
-		return nil, errors.New("no internet connection is available right now")
+		return nil, errors.New("No internet connection is available right now.")
 	}
 	private := dlLocalHost(dlHostOf(link))
 	var last error
@@ -162,7 +162,7 @@ func (m *dlManager) fetchSmall(link string, hdr map[string]string) ([]byte, erro
 			}
 			b, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20+1))
 			if err == nil && len(b) > 2<<20 {
-				err = errors.New("the Metalink file is too large")
+				err = errors.New("The Metalink file is too large.")
 			}
 			return b, err
 		}()
@@ -210,7 +210,7 @@ func (m *dlManager) addMetalink(link string, base dlAdd) ([]*dlItem, int, error)
 		added = append(added, it)
 	}
 	if len(added) == 0 && skipped == 0 {
-		return nil, 0, errors.New("none of the files in the Metalink file could be added")
+		return nil, 0, errors.New("None of the files in the Metalink file could be added.")
 	}
 	return added, skipped, nil
 }

@@ -440,3 +440,31 @@ func TestExtDirectPairingMakesRoomWhenFull(t *testing.T) {
 		t.Fatalf("the one used longest ago must make room: %d %v", len(ext.Browsers), ext.Browsers[0])
 	}
 }
+
+// The code lasts ten minutes (a store install takes a while), and five wrong tries still end it, whoever makes them.
+func TestExtCodeLastsTenMinutesAndTriesAreLimited(t *testing.T) {
+	e := newExtEnv(t)
+	code, exp := ext.newCode()
+	if d := time.Until(exp); d < 9*time.Minute || d > 10*time.Minute {
+		t.Fatalf("the code lasts %v", d)
+	}
+	try := func(origin, code string) int {
+		st, _ := e.call("POST", "/ext/pair", origin, "", map[string]string{"code": code})
+		return st
+	}
+	for i := 0; i < 4; i++ {
+		if st := try(fmt.Sprintf("chrome-extension://guess%d", i), "0000000000"); st != 403 {
+			t.Fatalf("wrong code: %d", st)
+		}
+	}
+	if st := try(extO, code); st != 200 {
+		t.Fatalf("the right code after four wrong ones: %d", st)
+	}
+	code, _ = ext.newCode()
+	for i := 0; i < 5; i++ {
+		try(fmt.Sprintf("chrome-extension://guess%d", i), "0000000000")
+	}
+	if st := try(extO, code); st != 403 {
+		t.Fatalf("the right code after five wrong ones: %d", st)
+	}
+}

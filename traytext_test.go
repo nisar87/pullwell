@@ -13,9 +13,9 @@ func TestTrayTipText(t *testing.T) {
 	}{
 		{0, 0, 0, AppName + " - nothing downloading"},
 		{0, 3, 0, AppName + " - 3 waiting"},
-		{2, 0, 4.2e6, AppName + " - 2 downloading, 4.2 MB/s"},
-		{1, 5, 950e3, AppName + " - 1 downloading, 950 KB/s, 5 waiting"},
-		{1, 0, 1.5e9, AppName + " - 1 downloading, 1.50 GB/s"},
+		{2, 0, 4.2 * (1 << 20), AppName + " - 2 downloading, 4.2 MB/s"},
+		{1, 5, 950 << 10, AppName + " - 1 downloading, 950 KB/s, 5 waiting"},
+		{1, 0, 1.5 * (1 << 30), AppName + " - 1 downloading, 1.50 GB/s"},
 		{1, 0, math.NaN(), AppName + " - 1 downloading, 0 KB/s"},
 		{1, 0, -5, AppName + " - 1 downloading, 0 KB/s"},
 		{1, 0, 4e15, AppName + " - 1 downloading, 0 KB/s"}, // impossible: a broken counter, not a speed

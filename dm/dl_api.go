@@ -38,7 +38,7 @@ func registerDownloadRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/downloads", H.Guard(safeHandler(func(w http.ResponseWriter, r *http.Request) {
 		if !Enabled() {
 			if r.Method == http.MethodPost {
-				writeErr(w, 409, "The download manager is off. Turn it on in Settings.")
+				writeErr(w, 409, "Downloads are turned off.")
 				return
 			}
 			writeJSON(w, map[string]any{"enabled": false})
@@ -92,10 +92,10 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 			urls = []string{""}
 		}
 		if len(urls) == 0 {
-			return nil, errors.New("paste at least one link")
+			return nil, errors.New("Paste at least one link.")
 		}
 		if len(urls) > 500 {
-			return nil, errors.New("too many links at once (500 at most)")
+			return nil, errors.New("Too many links at once (500 at most).")
 		}
 		var expanded []string
 		var metaAdded []*dlItem
@@ -126,7 +126,7 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 		}
 		urls = expanded
 		if len(urls) > 500 {
-			return nil, errors.New("too many links at once (500 at most)")
+			return nil, errors.New("Too many links at once (500 at most).")
 		}
 		added := metaAdded
 		skipped := metaSkipped
@@ -156,7 +156,7 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 			return map[string]any{"duplicate": true, "skipped": skipped, "items": m.views(), "config": m.config()}, nil
 		}
 		if len(added) == 0 {
-			return nil, errors.New("none of the links could be used")
+			return nil, errors.New("None of these links can be downloaded.")
 		}
 		return map[string]any{"added": added, "skipped": skipped, "items": m.views(), "config": m.config()}, nil
 	case "torrentInfo":
@@ -231,6 +231,12 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 		return nil, m.checkFile(in.ID, in.Hash)
 	case "moveTo":
 		return nil, m.moveTo(in.ID, in.Dir)
+	case "setDir":
+		restarts, err := m.setDir(in.ID, in.Dir)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"restarts": restarts}, nil
 	case "openWhenDone":
 		return nil, m.edit(in.ID, func(e *dlEntry) error { e.OpenDone = in.Open; return nil })
 	case "rename":
@@ -255,11 +261,11 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 		return nil, nil
 	case "config":
 		if in.Config == nil {
-			return nil, errors.New("missing settings")
+			return nil, errors.New("Missing settings.")
 		}
 		return nil, m.setConfig(*in.Config)
 	}
-	return nil, errors.New("unknown action")
+	return nil, errors.New("Unknown action.")
 }
 
 func (m *dlManager) forAll(f func(id string)) {
@@ -285,7 +291,7 @@ func (m *dlManager) openItem(id string, reveal bool) error {
 	}
 	m.mu.Unlock()
 	if e == nil || p == "" {
-		return errors.New("the file is not there")
+		return errors.New("The file is not there.")
 	}
 	if state != "done" {
 		p = dlPartPath(p)
@@ -295,7 +301,7 @@ func (m *dlManager) openItem(id string, reveal bool) error {
 		if reveal {
 			return hOpen(filepath.Dir(p), false)
 		}
-		return errors.New("the file was moved or deleted")
+		return errors.New("The file was moved or deleted.")
 	}
 	return hOpen(p, reveal)
 }
@@ -308,7 +314,7 @@ func (m *dlManager) probe(link string, hdr map[string]string, height int) (map[s
 	}
 	lines := m.lines()
 	if len(lines) == 0 {
-		return nil, errors.New("no internet connection is available right now")
+		return nil, errors.New("No internet connection is available right now.")
 	}
 	h := dlCleanHeader(hdr)
 	private := dlLocalHost(dlHostOf(link))
