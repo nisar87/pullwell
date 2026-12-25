@@ -419,3 +419,42 @@ func TestStreamPartsAreKeptWhenThePlaylistReadsDifferently(t *testing.T) {
 		t.Error("the parts were left behind")
 	}
 }
+
+func TestSignInPagesAreNotGluedIntoAVideo(t *testing.T) {
+	var out atomic.Bool
+	seg := func(i int) []byte { return randData(int64(i)+7, 5000) }
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, ".m3u8") {
+			w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+			fmt.Fprint(w, "#EXTM3U\n#EXTINF:4,\n/0.ts\n#EXTINF:4,\n/1.ts\n#EXT-X-ENDLIST\n")
+			return
+		}
+		w.Header().Set("Content-Type", "text/html") // some servers say this about real parts too
+		if out.Load() && r.URL.Path == "/1.ts" {
+			fmt.Fprint(w, "\n<!DOCTYPE html><html>please sign in</html>")
+			return
+		}
+		var i int
+		fmt.Sscanf(r.URL.Path, "/%d.ts", &i)
+		w.Write(seg(i))
+	}))
+	defer s.Close()
+	m := newTestMgr(t, newSimEnv(newSimLine("A", "127.0.0.1", 0)))
+	out.Store(true)
+	it, err := m.add(dlAdd{URL: s.URL + "/v.m3u8"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := waitState(t, m, it.ID, "error", 60*time.Second)
+	if !strings.Contains(v.Err, "web page instead of the file") {
+		t.Fatal(v.Err)
+	}
+	out.Store(false)
+	if err := m.resume(it.ID); err != nil {
+		t.Fatal(err)
+	}
+	v = waitState(t, m, it.ID, "done", 60*time.Second)
+	if b, _ := os.ReadFile(v.Path); !bytes.Equal(b, append(seg(0), seg(1)...)) {
+		t.Fatalf("the video is wrong (%d bytes)", len(b))
+	}
+}

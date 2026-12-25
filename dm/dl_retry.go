@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -25,6 +26,21 @@ const (
 )
 
 func (e *dlEntry) freshTries() { e.Retries, e.RetryAt, e.Waited, e.mirrorTries = 0, 0, 0, 0 }
+
+// dlStartOrder is the order in which waiting downloads get a free place: as in the list, but those that got nowhere for
+// a while come after the others, the ones tried least first. Otherwise a few dozen links to a website that never
+// answers would take every place in turn, for as long as they are tried.
+func dlStartOrder(items []*dlEntry) []*dlEntry {
+	rank := func(e *dlEntry) int {
+		if e.Waited < 30 { // new, or it was getting further until just now
+			return 0
+		}
+		return e.Retries
+	}
+	out := slices.Clone(items)
+	slices.SortStableFunc(out, func(a, b *dlEntry) int { return rank(a) - rank(b) })
+	return out
+}
 
 // countProgress looks at what the run that just ended brought.
 func (e *dlEntry) countProgress() {

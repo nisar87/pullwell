@@ -938,6 +938,12 @@ func (j *hlsJob) key(r *dlRun, uri string) ([]byte, error) {
 	return b, nil
 }
 
+// hlsIsPage looks at the contents: some video servers call real parts "text/html" too.
+func hlsIsPage(b []byte) bool {
+	b = bytes.ToLower(bytes.TrimSpace(bytes.TrimPrefix(b[:min(len(b), 512)], []byte("\xef\xbb\xbf"))))
+	return bytes.HasPrefix(b, []byte("<!doctype html")) || bytes.HasPrefix(b, []byte("<html"))
+}
+
 func (j *hlsJob) fetchSeg(r *dlRun, i int) error {
 	t := j.t
 	s := j.md.segs[i]
@@ -993,6 +999,9 @@ func (j *hlsJob) fetchSeg(r *dlRun, i int) error {
 		}
 	}
 	data := buf.Bytes()
+	if hlsIsPage(data) { // a sign-in page instead of the part, with "200 OK"
+		return errDlExpired
+	}
 	if skip > 0 {
 		if skip > int64(len(data)) {
 			return io.ErrUnexpectedEOF

@@ -14,6 +14,10 @@ Safety fixes: nothing you downloaded, and no login, gets lost or sent to the wro
   is ever damaged.
 - **Downloads survive an outage.** They gave up after about 5 minutes without internet. Now they keep trying for up to 24
   hours, and the count starts again whenever a download gets further. Resume tries a waiting download at once.
+- Links to a website that does not answer no longer hold up the downloads after them in the list.
+- Web videos: a sign-in page sent instead of a piece of the video is no longer saved into it. If a video site keeps its
+  playlist and its pieces on two names of its own (such as `play.` and `cdn.`) and wants the login on both, the download
+  can be refused for now; `www.` works.
 - Loading a saved list keeps finished downloads finished; "Resume all" used to download them all again.
 - Torrent files and lists larger than about 700 KB can be added.
 - A "finished" or "checksum" notification could, rarely, show the wrong name.
