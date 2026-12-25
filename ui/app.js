@@ -439,7 +439,9 @@ function showMenu(x, y, entries, drop){
   });
   build(m, entries.filter((e, i, a) => !(e === '-' && (i === 0 || a[i - 1] === '-' || i === a.length - 1))));
   document.body.appendChild(m); menuEl = m;
-  const Z = zoomNow(), w = m.offsetWidth * Z, h = m.offsetHeight * Z;
+  const Z = zoomNow();
+  if (drop) m.style.maxHeight = Math.max(120, innerHeight - y - 4) / Z + 'px'; // stays under its title and scrolls: it must not cover the menu bar
+  const w = m.offsetWidth * Z, h = m.offsetHeight * Z;
   m.style.left = Math.max(4, Math.min(x, innerWidth - w - 4)) / Z + 'px'; m.style.top = Math.max(4, Math.min(y, innerHeight - h - 4)) / Z + 'px';
   const first = m.querySelector('button:not(:disabled)'); if (first) first.focus();
 }
