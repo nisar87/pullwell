@@ -177,6 +177,7 @@ func (m *dlManager) rotateMirror(e *dlEntry, why string) bool {
 	next := e.Mirrors[0]
 	e.Mirrors = append(append([]string{}, e.Mirrors[1:]...), e.URL)
 	m.elog(e, "%s: switching to the mirror %s", why, dlHostOf(next))
+	e.Header = dlBindLogin(e.URL, e.Header) // (saved by an older version) the login stays with the address it was given for
 	e.URL = next
 	e.mirrorTries++
 	e.Retries, e.RetryAt, e.Err, e.Detail = 0, 0, "", ""
@@ -235,6 +236,7 @@ func (m *dlManager) relink(id, link string, hdr map[string]string) error {
 			h[k] = v
 		}
 		h["Authorization"] = auth
+		delete(h, authScopeKey)
 		hdr = h
 	}
 	m.mu.Lock()
@@ -250,10 +252,12 @@ func (m *dlManager) relink(id, link string, hdr map[string]string) error {
 		return errors.New("pause the download first, then change its link")
 	}
 	m.elog(e, "Link changed to %s", dlHostOf(l))
-	e.URL = l
 	if hdr != nil {
-		e.Header = dlCleanHeader(hdr)
+		e.Header = dlBindLogin(l, dlCleanHeader(hdr))
+	} else {
+		e.Header = dlBindLogin(e.URL, e.Header) // the old cookies and login stay with the old address
 	}
+	e.URL = l
 	e.Retries, e.RetryAt, e.Err, e.Detail = 0, 0, "", ""
 	if e.State == "error" {
 		e.State = "queued"

@@ -463,6 +463,7 @@ func (m *dlManager) addFromBrowser(link, referrer, cookie, ua, name string) (map
 	if ua != "" {
 		h["User-Agent"] = ua
 	}
+	h = dlBindLogin(link, h) // the browser read the cookies for this link
 	// Refuse a local-network target now, while the browser still has its own download: the extension cancels that
 	// download as soon as we answer ok, and a link on an ordinary-looking name can resolve to an inside address.
 	if err := dlRefuseLocalTarget(link); err != nil {

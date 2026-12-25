@@ -98,7 +98,7 @@ const (
 // ---- http plumbing -------------------------------------------------------------------------------------------------
 
 var dlAllowedHeaders = map[string]string{"cookie": "Cookie", "referer": "Referer", "user-agent": "User-Agent", "authorization": "Authorization",
-	"accept": "Accept", "accept-language": "Accept-Language", "origin": "Origin", "x-auth-scope": authScopeKey}
+	"accept": "Accept", "accept-language": "Accept-Language", "origin": "Origin", "x-auth-scope": authScopeKey, "x-cookie-scope": cookieScopeKey}
 
 func dlCleanHeader(in map[string]string) map[string]string {
 	out := map[string]string{}
@@ -151,6 +151,7 @@ func dlLineClient(line dlLine, allowPrivate bool) *http.Client {
 		if r.URL.Scheme != "http" && r.URL.Scheme != "https" {
 			return errors.New("redirect to an unsupported address")
 		}
+		dlRedirectLogin(r, via)
 		return nil
 	}}
 }
@@ -166,11 +167,7 @@ func dlRequest(ctx context.Context, link string, hdr map[string]string) (*http.R
 	req.Header.Set("User-Agent", dlUA())
 	req.Header.Set("Accept", "*/*")
 	req.Header.Set("Accept-Encoding", "identity")
-	scope := hdr[authScopeKey]
-	for k, v := range hdr {
-		if k == authScopeKey || (scope != "" && strings.EqualFold(k, "Authorization") && !dlHostCovers(scope, req.URL.Hostname())) {
-			continue // a login saved for one site is not given to a mirror on another
-		}
+	for k, v := range dlHeadersFor(req.URL, hdr) { // a login given for one site is not sent to another
 		req.Header.Set(k, v)
 	}
 	return req, nil
@@ -465,6 +462,7 @@ type dlTask struct {
 	started      time.Time
 	dirty        int32
 	stream       bool
+	viaLink      int32 // atomic: 1 = ask the link itself, not the address it led to (see ask)
 	lastRefuse   dlHTTPErr
 	idleSince    time.Time
 	streamN      int64
@@ -479,7 +477,7 @@ func newDlTask(spec dlSpec, env dlEnv) *dlTask {
 	if spec.MaxPerLine <= 0 {
 		spec.MaxPerLine = 8
 	}
-	t := &dlTask{spec: spec, env: env, hdr: dlCleanHeader(spec.Header), doneCh: make(chan struct{}), runs: map[string]*dlRun{}}
+	t := &dlTask{spec: spec, env: env, hdr: dlBindLogin(spec.URL, dlCleanHeader(spec.Header)), doneCh: make(chan struct{}), runs: map[string]*dlRun{}}
 	t.private = dlLocalHost(dlHostOf(spec.URL)) && !spec.NoPrivate
 	return t
 }
@@ -1339,6 +1337,40 @@ func (t *dlTask) fetch(ctx context.Context, r *dlRun, p *dlPiece, at *dlAtt) err
 	return nil
 }
 
+// ask requests the file from the address the link led to. When that address refuses (401/403), the link itself is asked
+// once more: the redirect may hand out a fresh address, or the login the site wants may only be known there. When that
+// gives the wanted answer, the link is used from then on.
+func (t *dlTask) ask(ctx context.Context, c *http.Client, final string, want int, prep func(*http.Request)) (*http.Response, error) {
+	do := func(link string) (*http.Response, error) {
+		req, err := dlRequest(ctx, link, t.hdr)
+		if err != nil {
+			return nil, err
+		}
+		if prep != nil {
+			prep(req)
+		}
+		return c.Do(req)
+	}
+	if atomic.LoadInt32(&t.viaLink) == 1 {
+		return do(t.spec.URL)
+	}
+	resp, err := do(final)
+	if err != nil || (resp.StatusCode != 401 && resp.StatusCode != 403) || final == t.spec.URL {
+		return resp, err
+	}
+	again, err := do(t.spec.URL)
+	if err != nil {
+		return resp, nil
+	}
+	if again.StatusCode != want {
+		_ = again.Body.Close()
+		return resp, nil
+	}
+	_ = resp.Body.Close()
+	atomic.StoreInt32(&t.viaLink, 1)
+	return again, nil
+}
+
 // openBody asks the server for bytes from..end of the file and returns the stream of them.
 func (t *dlTask) openBody(rctx context.Context, r *dlRun, final string, from, end int64, stalled *int32) (io.ReadCloser, error) {
 	if dlIsFTP(final) {
@@ -1348,17 +1380,14 @@ func (t *dlTask) openBody(rctx context.Context, r *dlRun, final string, from, en
 		}
 		return b, err
 	}
-	req, err := dlRequest(rctx, final, t.hdr)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", from, end))
-	if strings.HasPrefix(t.info.ETag, `"`) {
-		req.Header.Set("If-Range", t.info.ETag)
-	} else if t.info.LastMod != "" && t.info.ETag == "" {
-		req.Header.Set("If-Range", t.info.LastMod)
-	}
-	resp, err := r.client.Do(req)
+	resp, err := t.ask(rctx, r.client, final, 206, func(req *http.Request) {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", from, end))
+		if strings.HasPrefix(t.info.ETag, `"`) {
+			req.Header.Set("If-Range", t.info.ETag)
+		} else if t.info.LastMod != "" && t.info.ETag == "" {
+			req.Header.Set("If-Range", t.info.LastMod)
+		}
+	})
 	if err != nil {
 		if atomic.LoadInt32(stalled) == 1 {
 			return nil, errors.New("the connection stopped sending data")
@@ -1500,11 +1529,7 @@ func (t *dlTask) streamOnce(r *dlRun) error {
 		}
 		body = b
 	} else {
-		req, err := dlRequest(rctx, t.info.FinalURL, t.hdr)
-		if err != nil {
-			return err
-		}
-		resp, err := r.client.Do(req)
+		resp, err := t.ask(rctx, r.client, t.info.FinalURL, 200, nil)
 		if err != nil {
 			return err
 		}

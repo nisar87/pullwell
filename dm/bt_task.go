@@ -316,12 +316,18 @@ func (t *btTask) loadTorrentURL(ctx context.Context) (*btMeta, error) {
 	var last error
 	for _, ln := range ls {
 		tr := &http.Transport{DialContext: ln.Dial, DisableKeepAlives: true, TLSHandshakeTimeout: 10 * time.Second}
-		cl := &http.Client{Transport: tr, Timeout: 40 * time.Second}
+		cl := &http.Client{Transport: tr, Timeout: 40 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return errors.New("too many redirects")
+			}
+			dlRedirectLogin(r, via)
+			return nil
+		}}
 		req, err := http.NewRequestWithContext(ctx, "GET", t.spec.TorrentURL, nil)
 		if err != nil {
 			return nil, err
 		}
-		for k, v := range t.spec.Header {
+		for k, v := range dlHeadersFor(req.URL, t.spec.Header) {
 			req.Header.Set(k, v)
 		}
 		resp, err := cl.Do(req)

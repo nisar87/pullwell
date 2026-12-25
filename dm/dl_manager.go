@@ -548,6 +548,7 @@ func (m *dlManager) add(a dlAdd) (*dlItem, error) {
 			h[k] = v
 		}
 		h["Authorization"] = auth
+		delete(h, authScopeKey)
 		a.Header = h
 	}
 	if a.Dir != "" {
@@ -573,11 +574,12 @@ func (m *dlManager) add(a dlAdd) (*dlItem, error) {
 			a.Header = map[string]string{}
 		}
 		a.Header["Authorization"] = dlBasicAuth(a.User, a.Pass)
+		delete(a.Header, authScopeKey)
 	}
 	if a.Conns < 0 || a.Conns > 16 {
 		a.Conns = 0
 	}
-	a.Header = dlWithSavedLogin(link, a.Header)
+	a.Header = dlWithSavedLogin(link, dlDropForeignLogin(link, a.Header))
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if a.Queue != "" && m.cfg.queue(a.Queue) == nil {
@@ -600,7 +602,7 @@ func (m *dlManager) add(a dlAdd) (*dlItem, error) {
 		e.StartAt = a.StartAt
 	}
 	e.ID = fmt.Sprintf("d%d-%d", time.Now().Unix(), m.seq)
-	e.URL, e.Header, e.Dir, e.Lines, e.Added = link, dlCleanHeader(a.Header), a.Dir, a.Lines, time.Now().Unix()
+	e.URL, e.Header, e.Dir, e.Lines, e.Added = link, dlBindLogin(link, dlCleanHeader(a.Header)), a.Dir, a.Lines, time.Now().Unix()
 	e.Name = dlPickName("", link)
 	if a.Name != "" {
 		e.Name = dlSafeName(a.Name)

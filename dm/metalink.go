@@ -148,7 +148,7 @@ func (m *dlManager) fetchSmall(link string, hdr map[string]string) ([]byte, erro
 			defer cancel()
 			c := dlLineClient(l, private)
 			defer c.CloseIdleConnections()
-			req, err := dlRequest(ctx, link, dlWithSavedLogin(link, hdr))
+			req, err := dlRequest(ctx, link, dlBindLogin(link, dlWithSavedLogin(link, hdr)))
 			if err != nil {
 				return nil, err
 			}
@@ -182,7 +182,15 @@ func (m *dlManager) addMetalink(link string, base dlAdd) ([]*dlItem, int, error)
 	if err != nil {
 		return nil, 0, err
 	}
-	data, err := m.fetchSmall(link, dlCleanHeader(base.Header))
+	// a login and cookies were given for the list: files on other websites do not get them
+	base.Header = dlCleanHeader(base.Header)
+	if base.User != "" {
+		base.Header["Authorization"] = dlBasicAuth(base.User, base.Pass)
+		delete(base.Header, authScopeKey)
+		base.User, base.Pass = "", ""
+	}
+	base.Header = dlBindLogin(link, base.Header)
+	data, err := m.fetchSmall(link, base.Header)
 	if err != nil {
 		return nil, 0, err
 	}

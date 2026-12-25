@@ -108,6 +108,7 @@ func (m *dlManager) addTorrent(a dlAdd) (*dlItem, error) {
 				h[k] = v
 			}
 			h["Authorization"] = auth
+			delete(h, authScopeKey)
 			a.Header = h
 		}
 		link = l
@@ -152,7 +153,7 @@ func (m *dlManager) addTorrent(a dlAdd) (*dlItem, error) {
 		e.StartAt = a.StartAt
 	}
 	e.ID = fmt.Sprintf("d%d-%d", time.Now().Unix(), m.seq)
-	e.URL, e.Header, e.Dir, e.Lines, e.Added = link, dlCleanHeader(a.Header), a.Dir, a.Lines, time.Now().Unix()
+	e.URL, e.Header, e.Dir, e.Lines, e.Added = link, dlBindLogin(link, dlCleanHeader(a.Header)), a.Dir, a.Lines, time.Now().Unix()
 	e.Name = dlSafeName(name)
 	if a.Name != "" {
 		e.Name = dlSafeName(a.Name)

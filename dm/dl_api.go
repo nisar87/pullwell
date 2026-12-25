@@ -320,8 +320,9 @@ func (m *dlManager) probe(link string, hdr map[string]string, height int) (map[s
 			h = map[string]string{}
 		}
 		h["Authorization"] = auth
+		delete(h, authScopeKey)
 	}
-	h = dlWithSavedLogin(link, h)
+	h = dlBindLogin(link, dlWithSavedLogin(link, h))
 	for _, l := range lines {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		if dlIsFTP(link) {

@@ -168,7 +168,7 @@ func (s *dlLogins) list() []dlLoginView {
 // hostCovers says whether a login saved for site covers host: the site itself or any of its subdomains.
 func dlHostCovers(site, host string) bool {
 	host = strings.ToLower(host)
-	return host == site || strings.HasSuffix(host, "."+site)
+	return host == site || !strings.ContainsAny(host, ":%") && strings.HasSuffix(host, "."+site)
 }
 
 // auth returns the Authorization value and the site it belongs to for a link, or "" when nothing is saved for it.
