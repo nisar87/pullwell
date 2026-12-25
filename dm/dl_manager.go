@@ -813,13 +813,15 @@ func (m *dlManager) finishRun(e *dlEntry, t dlRunner, err error) {
 		m.elog(e, "Finished (%d MB)", e.Size>>20)
 		evt(e, "finished (%d MB, %d connection line(s), retries used %d)", e.Size>>20, len(pr.Lines), e.Retries)
 		if !m.cfg.NoNotify {
-			goSafe("notify", func() { hNotify("Download finished", e.Name) })
+			name := e.Name // read here: the goroutines below run without the lock
+			goSafe("notify", func() { hNotify("Download finished", name) })
 		}
 		m.runAfter(e, m.cfg.AfterCmd)
 		m.finished++
 		if e.Hash != "" {
 			e.Verify = "checking"
-			goSafe("verify", func() { m.verify(e.ID, e.Path, e.Hash) })
+			id, path, want := e.ID, e.Path, e.Hash
+			goSafe("verify", func() { m.verify(id, path, want) })
 		}
 		if e.OpenDone {
 			id, hashed := e.ID, e.Hash != ""
@@ -846,7 +848,8 @@ func (m *dlManager) finishRun(e *dlEntry, t dlRunner, err error) {
 			return
 		}
 		if !retry || e.Retries >= 6 {
-			goSafe("notify", func() { hNotify("Download needs attention", e.Name) })
+			name := e.Name
+			goSafe("notify", func() { hNotify("Download needs attention", name) })
 		}
 		if retry && e.Retries < 6 {
 			e.Retries++
@@ -1140,7 +1143,8 @@ func (m *dlManager) verify(id, path, want string) {
 		} else {
 			e.Verify = "bad"
 			hNote("bad", "Checksum does NOT match: %s", e.Name)
-			goSafe("notify", func() { hNotify("Checksum does not match", e.Name+" may be damaged or not the file you expected.") })
+			name := e.Name // read here: the notification runs without the lock
+			goSafe("notify", func() { hNotify("Checksum does not match", name+" may be damaged or not the file you expected.") })
 		}
 		m.dirty = true
 	}

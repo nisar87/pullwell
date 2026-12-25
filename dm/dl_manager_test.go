@@ -422,10 +422,10 @@ func TestDLOpenWhenDoneCheckAndMove(t *testing.T) {
 	s := newSim(MiB)
 	defer s.Close()
 	m := newTestMgr(t, newSimEnv(newSimLine("A", "127.0.0.1", 0)))
-	var opened []string
+	opened := make(chan string, 4) // the two downloads finish on goroutines of their own
 	oldOpen := H.OpenPath
 	H.OpenPath = func(p string, reveal bool) error {
-		opened = append(opened, fmt.Sprintf("%s %v", filepath.Base(p), reveal))
+		opened <- fmt.Sprintf("%s %v", filepath.Base(p), reveal)
 		return nil
 	}
 	defer func() { H.OpenPath = oldOpen }()
@@ -433,10 +433,15 @@ func TestDLOpenWhenDoneCheckAndMove(t *testing.T) {
 	b, _ := m.add(dlAdd{URL: s.URL + "/setup.exe", Name: "setup.exe", Force: true, Open: true})
 	waitState(t, m, a.ID, "done", 20*time.Second)
 	waitState(t, m, b.ID, "done", 20*time.Second)
-	for i := 0; i < 50 && len(opened) < 2; i++ {
-		time.Sleep(50 * time.Millisecond)
+	var got string
+	for i := 0; i < 2; i++ {
+		select {
+		case o := <-opened:
+			got += o + ","
+		case <-time.After(10 * time.Second):
+			t.Fatalf("only opened: %s", got)
+		}
 	}
-	got := strings.Join(opened, ",")
 	if !strings.Contains(got, "doc.pdf false") || !strings.Contains(got, "setup.exe true") {
 		t.Fatalf("a document is opened, a program only shown in its folder: %s", got)
 	}

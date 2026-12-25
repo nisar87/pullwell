@@ -1,13 +1,22 @@
 # Publishing: the steps only the owner can take
 
 Pullwell works without any of these. Each one removes a hurdle for people installing it, but every one of them
-needs the owner's own account, and some cost money. Nothing here has been started.
+needs the owner's own account, and some cost money.
+
+| Step | Status (2026-12-25) |
+| --- | --- |
+| Chrome Web Store | live, ID `afmpagjigeklekbjmenipkphlcfijagi`; the store has extension 0.15.0, 0.17.1 is to be uploaded |
+| Microsoft Edge Add-ons | live, ID `agnnnoegcdohnfnpagclhppflhfjcelo`; the store has extension 0.15.0, 0.17.1 is to be uploaded |
+| Firefox Add-ons | not started |
+| winget, code signing, trademark search | not started |
+
+Once both stores have approved a newer extension, raise `ExtCurrentVersion` in `dm/dl_ext.go` to that version in the
+next release (never above the program's own version). Until then Pullwell must not tell people that a newer one exists.
 
 ## 1. Browser extension in the stores (biggest gain)
 
-Today the extension is added by hand, with Developer mode switched on. Chrome then warns about it now and then, and
-Firefox forgets a temporary add-on when it closes. From a store, the extension installs with one click and updates
-by itself.
+Chrome and Edge install the extension from their stores with one click, and it updates by itself. In Firefox it is
+still added by hand, and Firefox forgets a temporary add-on when it closes, until it is listed there too.
 
 | Store | Account | Cost | Upload |
 | --- | --- | --- | --- |
@@ -25,8 +34,8 @@ The zips are made by `python3 extension/build.py`. The stores ask for:
   for "Videos on this page"
 - at least one screenshot (`docs/screenshots/`)
 
-Once a store version exists, **Connect a browser** should link to it instead of saving a zip. That is a small change
-in `ui/app.js`, `extConnect()`.
+**Connect a browser** links to the Chrome and Edge listings. Firefox needs the same small change in `ui/app.js`,
+`extConnect()`, once it is listed.
 
 ## 2. winget (`winget install Pullwell`)
 
