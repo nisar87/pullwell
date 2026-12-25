@@ -255,9 +255,8 @@ func TestBrowserDownloadWaitsForTheBox(t *testing.T) {
 	ext.NoAsk = false
 	t.Cleanup(func() { ext.NoAsk = old })
 	link := "http://example.com/big.zip"
-	shown := 0
 	oldShow := H.ShowWindow
-	H.ShowWindow = func() { shown++ }
+	H.ShowWindow = func() {}
 	t.Cleanup(func() { H.ShowWindow = oldShow })
 	r, err := m.addFromBrowser(link, "https://site/", "a=b", "UA", "big.zip")
 	if err != nil || r["asked"] != true {
