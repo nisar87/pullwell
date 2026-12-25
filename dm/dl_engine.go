@@ -49,9 +49,10 @@ type dlSpec struct {
 	MaxPerLine int
 	Fixed      bool // the person chose the number of connections for this download: open all of them, and do not tune it
 	// Pick chooses the final path once the server has told us the file name (used when Path is empty).
-	Overwrite bool // replace a file that has the final name
-	MaxHeight int  // streams: the tallest picture wanted, in pixels (0 = the best there is)
-	NoPrivate bool // links that lead into the local network are refused even if typed (links sent by a web page)
+	Overwrite bool   // replace a file that has the final name
+	MaxHeight int    // streams: the tallest picture wanted, in pixels (0 = the best there is)
+	Type      string // what the server called the file in an earlier run ("" = not known)
+	NoPrivate bool   // links that lead into the local network are refused even if typed (links sent by a web page)
 	Pick      func(dlInfo) (string, error)
 	// OnInfo reports what the server said (size, name, final path).
 	OnInfo func(dlInfo, string)
@@ -225,7 +226,7 @@ func dlProbeWith(ctx context.Context, c *http.Client, link string, hdr map[strin
 	}
 	defer resp.Body.Close()
 	info.FinalURL = resp.Request.URL.String()
-	info.Type = strings.ToLower(strings.TrimSpace(strings.SplitN(resp.Header.Get("Content-Type"), ";", 2)[0]))
+	info.Type = dlTypeOf(resp)
 	info.ETag = resp.Header.Get("ETag")
 	info.LastMod = resp.Header.Get("Last-Modified")
 	info.Name = dlPickName(resp.Header.Get("Content-Disposition"), info.FinalURL)
@@ -250,9 +251,8 @@ func dlProbeWith(ctx context.Context, c *http.Client, link string, hdr map[strin
 	default:
 		return info, dlHTTPErr{Code: resp.StatusCode, Retry: dlRetryAfter(resp), Server: resp.Header.Get("Server")}
 	}
-	if info.Type == "text/html" || info.Type == "application/xhtml+xml" {
-		low := strings.ToLower(info.Name)
-		if !(strings.HasSuffix(low, ".html") || strings.HasSuffix(low, ".htm") || strings.HasSuffix(low, ".xhtml")) && (info.Size < 0 || info.Size < 4<<20) {
+	if dlPage(info.Type) {
+		if !dlPageName(info.Name) && (info.Size < 0 || info.Size < 4<<20) {
 			info.Warning = "html"
 		}
 	}
@@ -313,6 +313,10 @@ func dlProbeReferer(ctx context.Context, c *http.Client, link string, hdr map[st
 		}
 	}
 	return info, hdr, err
+}
+
+func dlTypeOf(r *http.Response) string {
+	return strings.ToLower(strings.TrimSpace(strings.SplitN(r.Header.Get("Content-Type"), ";", 2)[0]))
 }
 
 func dlRetryAfter(r *http.Response) time.Duration {
@@ -618,10 +622,14 @@ func (t *dlTask) Run(ctx context.Context) error {
 		}
 		t.spec.Path = p
 	}
+	st, err := t.checkAnswer() // before the list learns the new size
+	if err != nil {
+		return err
+	}
 	if t.spec.OnInfo != nil {
 		t.spec.OnInfo(t.info, t.spec.Path)
 	}
-	if err := t.prepareFile(); err != nil {
+	if err := t.prepareFile(st); err != nil {
 		return err
 	}
 	defer func() {
@@ -668,23 +676,10 @@ func (t *dlTask) Run(ctx context.Context) error {
 	return t.finish()
 }
 
-// prepareFile creates the partial file, or picks up an earlier one when the server file is unchanged.
-func (t *dlTask) prepareFile() error {
+// prepareFile creates the partial file, or picks up the one st (from checkAnswer) describes.
+func (t *dlTask) prepareFile(st *dlState) error {
 	part := dlPartPath(t.spec.Path)
-	var st dlState
-	haveState := false
-	if b, err := os.ReadFile(dlStatePath(t.spec.Path)); err == nil && json.Unmarshal(b, &st) == nil && st.V == 1 {
-		fi, e := os.Stat(part)
-		same := e == nil && st.Size == t.info.Size && fi.Size() == t.info.Size && t.info.Ranges &&
-			st.PieceSize >= dlMinPiece && st.PieceSize%65536 == 0 && (st.Size+st.PieceSize-1)/st.PieceSize <= 5000
-		if same && st.ETag != "" && t.info.ETag != "" && st.ETag != t.info.ETag {
-			same = false
-		}
-		if same && (st.ETag == "" || t.info.ETag == "") && st.LastMod != "" && t.info.LastMod != "" && st.LastMod != t.info.LastMod {
-			same = false
-		}
-		haveState = same
-	}
+	haveState := st != nil
 	if t.info.Size > 0 {
 		if free, err := dlFreeSpace(filepathDir(t.spec.Path)); err == nil {
 			need := t.info.Size + 32<<20
@@ -727,7 +722,7 @@ func (t *dlTask) prepareFile() error {
 			p := &dlPiece{start: s, end: e}
 			t.pieces = append(t.pieces, p)
 		}
-		if haveState && len(st.Have) == len(t.pieces) {
+		if haveState {
 			for i, h := range st.Have {
 				if h > 0 && h <= t.pieces[i].size() {
 					t.pieces[i].have = h
@@ -1404,12 +1399,12 @@ func (t *dlTask) openBody(rctx context.Context, r *dlRun, final string, from, en
 		if total > 0 && total != t.info.Size {
 			return fail(errDlChanged)
 		}
-		if et := resp.Header.Get("ETag"); et != "" && t.info.ETag != "" && et != t.info.ETag {
+		if et := resp.Header.Get("ETag"); et != "" && t.info.ETag != "" && !dlSameETag(et, t.info.ETag) {
 			return fail(errDlChanged)
 		}
 	case 200:
 		// asked for a range, got everything: the file changed (If-Range) or this address is treated differently
-		if et := resp.Header.Get("ETag"); et != "" && t.info.ETag != "" && et != t.info.ETag {
+		if et := resp.Header.Get("ETag"); et != "" && t.info.ETag != "" && !dlSameETag(et, t.info.ETag) && !dlPage(dlTypeOf(resp)) {
 			return fail(errDlChanged)
 		}
 		return fail(dlHTTPErr{Code: 403})
@@ -1478,7 +1473,7 @@ func (t *dlTask) runStream() error {
 		}
 		last = err
 		var he dlHTTPErr
-		if errors.As(err, &he) && (he.Code == 404 || he.Code == 410 || he.Code == 401) {
+		if errors.As(err, &he) && (he.Code == 404 || he.Code == 410 || he.Code == 401) || errors.Is(err, errDlExpired) {
 			return err
 		}
 		select {
@@ -1513,9 +1508,6 @@ func (t *dlTask) speedLoop(r *dlRun) {
 }
 
 func (t *dlTask) streamOnce(r *dlRun) error {
-	if err := t.file.Truncate(0); err != nil {
-		return err
-	}
 	rctx, cancel := context.WithCancel(t.ctx)
 	defer cancel()
 	var stalled int32
@@ -1537,9 +1529,16 @@ func (t *dlTask) streamOnce(r *dlRun) error {
 			_ = resp.Body.Close()
 			return dlHTTPErr{Code: resp.StatusCode, Retry: dlRetryAfter(resp)}
 		}
+		if dlPage(dlTypeOf(resp)) && t.info.Type != "" && !dlPage(t.info.Type) {
+			_ = resp.Body.Close()
+			return errDlExpired
+		}
 		body = resp.Body
 	}
 	defer body.Close()
+	if err := t.file.Truncate(0); err != nil {
+		return err
+	}
 	buf := make([]byte, 64<<10)
 	var off int64
 	for {

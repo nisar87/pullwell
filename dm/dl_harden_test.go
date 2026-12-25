@@ -94,8 +94,8 @@ func TestDLDamagedStateFilesStartOver(t *testing.T) {
 		"state without data": func(p string) {
 			os.WriteFile(dlStatePath(p), []byte(`{"v":1,"size":3145728,"pieceSize":524288,"have":[524288]}`), 0o644)
 		},
-		"wrong size": func(p string) {
-			os.WriteFile(dlStatePath(p), []byte(`{"v":1,"size":99,"pieceSize":524288,"have":[1]}`), 0o644)
+		"wrong size": func(p string) { // the unfinished file is not as long as its record says
+			os.WriteFile(dlStatePath(p), []byte(`{"v":1,"size":3145728,"pieceSize":524288,"have":[1,0,0,0,0,0]}`), 0o644)
 			os.WriteFile(dlPartPath(p), make([]byte, 99), 0o644)
 		},
 		"wrong piece count": func(p string) {

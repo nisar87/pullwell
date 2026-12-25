@@ -32,6 +32,10 @@ func dlErrClass(err error) string {
 		return fmt.Sprintf("http-%d", he.Code)
 	case errors.Is(err, errDlChanged):
 		return "file-changed"
+	case errors.Is(err, errDlExpired):
+		return "link-expired"
+	case errors.Is(err, errDlNoRange):
+		return "no-range"
 	case errors.As(err, &se):
 		return "stream"
 	case errors.Is(err, context.DeadlineExceeded):

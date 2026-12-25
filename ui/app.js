@@ -447,6 +447,7 @@ function rowMenu(x, y){
     '-',
     {t:'Resume', off: !any(v => v.state === 'paused' || v.state === 'error'), do: doResume},
     {t:'Pause', off: !any(v => v.state === 'downloading' || v.state === 'queued'), do: doStop},
+    {t:'Start over…', off: !(one && canStartOver(one)), do: () => startOver(one)},
     '-',
     {t:'Move to top', off: !movable, do: () => eachSel('move', {move:'top'})},
     {t:'Move up', off: !movable, do: () => eachSel('move', {move:'up'})},
@@ -660,6 +661,12 @@ async function redownload(){
   for (const v of s) { try { await api('downloads', {action:'add', url: v.url, force: true, start: true, ...(v.name && v.kind !== 'torrent' ? {name: v.name} : {})}); n++; } catch(e){ toast(e.message, true); } }
   await loadDL(); if (n) toast(n === 1 ? 'Downloading again' : `${n} downloading again`);
 }
+// Start over: the same download from the beginning (for example when the file on the website has changed).
+const canStartOver = v => (v.state === 'error' || v.state === 'paused') && v.done > 0 && v.kind !== 'torrent';
+async function startOver(v){
+  const r = await askBox({title:'Start this download over?', text:'The part already downloaded is deleted, and the download begins again from the start.', ok:'Start over'});
+  if (r.ok) dlAct({action:'startOver', id: v.id}, 'Started over');
+}
 function shortcutsBox(){
   const K = [['Ctrl+N or Insert','Add a download'],['Ctrl+V','Add the link you copied'],['Enter','Open the file (or its progress, when not finished)'],['F2','Rename'],['Alt+Enter','Properties'],['Space','Pause or resume'],['Delete','Delete from the list'],['Shift+Delete','Delete with the file'],['Ctrl+A','Select all'],['↑ ↓ Home End','Move in the list (Shift: select)'],['Ctrl+F','Search'],['F5','Refresh'],['Alt or F10','Menu bar (then arrows, Enter, Escape)'],['Alt+T, D, V, O, H','Open Tasks, Downloads, View, Tools, Help'],['Shift+F10','Menu for the selected downloads'],['Escape','Close a dialog or menu; clear the selection']];
   dlDialog(`<div class="card" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" style="max-width:520px"><h3>Keyboard shortcuts</h3>
@@ -709,6 +716,7 @@ const BAR_MENUS = {
       {t:'Resume', k:'Space', off: !any(v => v.state === 'paused' || v.state === 'error'), do: doResume},
       {t:'Pause', k:'Space', off: !any(v => v.state === 'downloading' || v.state === 'queued'), do: doStop},
       {t:'Download again', off: !any(canRedo), do: redownload},
+      {t:'Start over…', off: !(one && canStartOver(one)), do: () => startOver(one)},
       '-',
       {t:'Resume all', off: !DL.items.some(v => v.state === 'paused' || v.state === 'error'), do: () => command('startall')},
       {t:'Pause all', off: !DL.items.some(v => v.state === 'downloading' || v.state === 'queued'), do: () => command('stopall')},

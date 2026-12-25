@@ -60,6 +60,7 @@ type dlItem struct {
 	Dir      string            `json:"dir"` // chosen by the person ("" = default)
 	Path     string            `json:"path"`
 	Category string            `json:"category"`
+	Mime     string            `json:"mime,omitempty"` // what the server called the file: a web page later means the link expired
 	Size     int64             `json:"size"`
 	Done     int64             `json:"done"`
 	State    string            `json:"state"` // queued | downloading | paused | done | error
@@ -734,7 +735,7 @@ func (m *dlManager) startLocked(e *dlEntry) {
 		t = m.newTorrentTask(e)
 		t.SetRate(e.Limit)
 	} else {
-		spec := dlSpec{URL: e.URL, Header: e.Header, Path: e.Path, Lines: e.Lines, MaxPerLine: m.cfg.MaxPerLine, NoPrivate: e.Web}
+		spec := dlSpec{URL: e.URL, Header: e.Header, Path: e.Path, Lines: e.Lines, MaxPerLine: m.cfg.MaxPerLine, NoPrivate: e.Web, Type: e.Mime}
 		if e.Conns > 0 {
 			spec.MaxPerLine, spec.Fixed = e.Conns, true
 		}
@@ -745,7 +746,7 @@ func (m *dlManager) startLocked(e *dlEntry) {
 		spec.Pick = func(info dlInfo) (string, error) { return m.pickPath(e, info) }
 		spec.OnInfo = func(info dlInfo, path string) {
 			m.mu.Lock()
-			e.Size = info.Size
+			e.Size, e.Mime = info.Size, info.Type
 			if e.Path == "" {
 				e.Path = path
 			}
@@ -845,7 +846,7 @@ func (m *dlManager) finishRun(e *dlEntry, t dlRunner, err error) {
 		hCount("download.problem." + class)
 		m.elog(e, "Problem: %s", msg)
 		var he dlHTTPErr
-		sourceErr := errors.As(err, &he) || retry
+		sourceErr := errors.As(err, &he) || retry || errors.Is(err, errDlExpired) || errors.Is(err, errDlChanged) || errors.Is(err, errDlNoRange)
 		if sourceErr && (!retry || e.Retries >= 1) && m.rotateMirror(e, msg) {
 			return
 		}
@@ -876,7 +877,11 @@ func dlFriendly(err error) (string, bool) {
 	case errors.As(err, &se):
 		return string(se), false
 	case errors.Is(err, errDlChanged):
-		return "The file on the website changed while it was downloading. Start it again.", false
+		return "The file on the website has changed, so this download cannot continue. The part you have is kept. Choose Start over to get the new file.", false
+	case errors.Is(err, errDlExpired):
+		return "The link has expired or needs you to sign in: the website sent a web page instead of the file. The part you have is kept. Get a new link from the website and paste it under Properties.", false
+	case errors.Is(err, errDlNoRange):
+		return "The website does not let this download continue right now. The part you have is kept. Try again later, or choose Start over.", true
 	case errors.As(err, &he):
 		switch he.Code {
 		case 401, 403:
@@ -1258,16 +1263,7 @@ func (m *dlManager) remove(id string, deleteFiles bool) error {
 		m.dropTorrentFiles(e, deleteFiles)
 	} else if e.Path != "" {
 		if e.State != "done" { // unfinished: the partial files are of no use any more
-			_ = os.Remove(dlPartPath(e.Path))
-			_ = os.Remove(dlStatePath(e.Path))
-			_ = os.RemoveAll(hlsDir(e.Path))
-			_ = os.Remove(hlsStatePath(e.Path))
-			_ = os.RemoveAll(hlsDir(e.Path + ".audio"))
-			_ = os.Remove(hlsStatePath(e.Path + ".audio"))
-			for _, x := range []string{".aac", ".m4a"} {
-				_ = os.Remove(e.Path + ".audio" + x)
-				_ = os.Remove(e.Path + ".audio" + x + ".part")
-			}
+			e.dropPartial()
 		} else if deleteFiles {
 			_ = os.Remove(e.Path)
 			for _, x := range []string{".aac", ".m4a"} {

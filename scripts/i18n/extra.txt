@@ -75,3 +75,9 @@ Downloads continue
 Downloads finished
 The PC is going to sleep.
 Computer
+The file on the website has changed, so this download cannot continue. The part you have is kept. Choose Start over to get the new file.
+The link has expired or needs you to sign in: the website sent a web page instead of the file. The part you have is kept. Get a new link from the website and paste it under Properties.
+The website does not let this download continue right now. The part you have is kept. Try again later, or choose Start over.
+Started over
+pause the download first, then start it over
+the unfinished file is in use by another program: try again in a moment

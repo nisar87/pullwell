@@ -171,6 +171,8 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 		return nil, m.resume(in.ID)
 	case "retry":
 		return nil, m.resume(in.ID)
+	case "startOver":
+		return nil, m.startOver(in.ID)
 	case "remove":
 		return nil, m.remove(in.ID, in.DeleteFiles)
 	case "clear":
