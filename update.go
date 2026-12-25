@@ -75,14 +75,22 @@ func updateCfgFile() string { return filepath.Join(appRoot, "data", "update.json
 
 func loadUpdateCfg() {
 	updCfg = updateConfig{}
-	if b, err := os.ReadFile(updateCfgFile()); err == nil {
-		_ = json.Unmarshal(b, &updCfg)
+	st := dm.SafeLoad(updateCfgFile(), func(b []byte) error {
+		var c updateConfig
+		if err := json.Unmarshal(b, &c); err != nil {
+			return err
+		}
+		updCfg = c
+		return nil
+	})
+	if n := dm.SafeLoadNote("update.json", st); n != "" {
+		logf("%s", n)
 	}
 }
 
 func saveUpdateCfg() error {
 	b, _ := json.MarshalIndent(updCfg, "", "  ")
-	return os.WriteFile(updateCfgFile(), b, 0o644)
+	return dm.SafeWrite(updateCfgFile(), b, 0o644)
 }
 
 func exePath() string {

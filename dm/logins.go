@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -48,30 +47,23 @@ func (s *dlLogins) load() {
 	}
 	s.done, s.recs = true, nil
 	s.path = loginsFile()
-	b, err := os.ReadFile(s.path)
-	if err != nil {
-		return
-	}
-	var d struct {
-		Logins []dlLoginRec `json:"logins"`
-	}
-	if json.Unmarshal(b, &d) != nil {
-		hLog("logins.json could not be read - starting with no saved logins")
-		_ = os.Rename(s.path, s.path+".bad")
-		return
-	}
-	s.recs = d.Logins
+	st := SafeLoad(s.path, func(b []byte) error {
+		var d struct {
+			Logins []dlLoginRec `json:"logins"`
+		}
+		if err := json.Unmarshal(b, &d); err != nil {
+			return err
+		}
+		s.recs = d.Logins
+		return nil
+	})
+	safeLoadLog(s.path, st)
+	s.done = st != LoadedUnreadable // held by another program: look again next time
 }
 
-func (s *dlLogins) save() error {
+func (s *dlLogins) save(clean bool) error {
 	b, _ := json.MarshalIndent(map[string]any{"logins": s.recs}, "", " ")
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
-		return err
-	}
-	if err := os.WriteFile(s.path+".tmp", b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(s.path+".tmp", s.path)
+	return safeWrite(s.path, b, 0o600, clean)
 }
 
 // dlLoginHost reads a site name from what the person typed: "example.com", "https://www.example.com/files" or "Example.com:8080".
@@ -132,7 +124,7 @@ func (s *dlLogins) set(host, user, pass string) error {
 		}
 		s.recs = append(s.recs, rec)
 	}
-	return s.save()
+	return s.save(false)
 }
 
 func (s *dlLogins) remove(host string) error {
@@ -150,7 +142,7 @@ func (s *dlLogins) remove(host string) error {
 		}
 	}
 	s.recs = out
-	return s.save()
+	return s.save(true) // a removed password is not left in the copy either
 }
 
 func (s *dlLogins) list() []dlLoginView {

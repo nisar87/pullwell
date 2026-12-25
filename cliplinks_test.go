@@ -92,3 +92,31 @@ func TestIsWebLink(t *testing.T) {
 		}
 	}
 }
+
+func TestAppSettingsSurviveADamagedFile(t *testing.T) {
+	old := appRoot
+	appRoot = t.TempDir()
+	defer func() { appRoot = old; loadAppSettings() }()
+	loadAppSettings()
+	for _, on := range []bool{true, true} {
+		if err := saveAppSettings(func(a *appSettings) { a.Clipboard, a.ShowDone = on, !a.ShowDone }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(appSettingsFile(), nil, 0o644); err != nil { // the power went while it was written
+		t.Fatal(err)
+	}
+	loadAppSettings()
+	if !appSet.Clipboard {
+		t.Error("the settings were lost")
+	}
+	_ = os.Remove(appSettingsFile() + ".bak")
+	_ = os.Remove(appSettingsFile())
+	if err := os.Mkdir(appSettingsFile(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	loadAppSettings()
+	if err := saveAppSettings(func(a *appSettings) { a.ShowDone = true }); err == nil {
+		t.Error("a file that cannot be read was replaced")
+	}
+}

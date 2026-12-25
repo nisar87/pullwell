@@ -367,14 +367,6 @@ func dlSideFile(final, suffix, old string) string {
 
 func dlWriteFileAtomic(path string, b []byte) error { return dlWriteFileAtomicMode(path, b, 0o644) }
 
-func dlWriteFileAtomicMode(path string, b []byte, mode os.FileMode) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, mode); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
-}
-
 // ---- the task ------------------------------------------------------------------------------------------------------
 
 type dlPiece struct {
@@ -759,8 +751,10 @@ func (t *dlTask) saveState() {
 	st := dlState{V: 1, URL: t.spec.URL, FinalURL: t.info.FinalURL, Name: t.info.Name, Size: t.info.Size, ETag: t.info.ETag,
 		LastMod: t.info.LastMod, PieceSize: t.pieceSize, Have: have}
 	b, _ := json.Marshal(st)
-	_ = dlWriteFileAtomic(dlStatePath(t.spec.Path), b)
 	atomic.StoreInt32(&t.dirty, 0)
+	if dlWriteFileAtomic(dlStatePath(t.spec.Path), b) != nil {
+		atomic.StoreInt32(&t.dirty, 1) // not saved: try again
+	}
 }
 
 // finish moves the partial file to its final name.

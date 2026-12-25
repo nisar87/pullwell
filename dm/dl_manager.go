@@ -119,14 +119,19 @@ type dlView struct {
 }
 
 type dlManager struct {
-	mu     sync.Mutex
-	items  []*dlEntry
-	cfg    dlConfig
-	hosts  map[string]int64
-	dirty  bool
-	global dlBucket
-	perLn  map[string]*dlBucket
-	lines  func() []dlLine
+	mu         sync.Mutex
+	items      []*dlEntry
+	cfg        dlConfig
+	hosts      map[string]int64
+	dirty      bool
+	saveMu     sync.Mutex // one save at a time
+	saveFailed bool       // the last save did not work
+	unread     bool       // downloads.json is there but could not be read: see loadLate
+	cfgSet     bool       // the settings were changed since the start
+	scrub      bool       // cookies or a link were dropped: the copy of the list must not keep them
+	global     dlBucket
+	perLn      map[string]*dlBucket
+	lines      func() []dlLine
 	// uiLinesFn lists the lines for the settings page (nil: the same as lines)
 	uiLinesFn func() []dlLine
 	seq       int
@@ -287,6 +292,7 @@ func (m *dlManager) reset() {
 	m.mu.Lock()
 	m.quit = false
 	m.items = nil
+	m.dirty, m.unread, m.cfgSet, m.saveFailed, m.scrub = false, false, false, false, false
 	m.hosts = map[string]int64{}
 	m.perLn = map[string]*dlBucket{}
 	m.hold, m.powerAt, m.finished, m.armedFor = "", 0, 0, ""
@@ -295,18 +301,17 @@ func (m *dlManager) reset() {
 }
 
 func (m *dlManager) load() {
-	b, err := os.ReadFile(dlFile())
-	if err != nil {
-		return
-	}
-	var d dlDisk
-	if json.Unmarshal(b, &d) != nil {
-		hLog("downloads.json could not be read - starting with an empty list")
-		_ = os.Rename(dlFile(), dlFile()+".bad")
-		return
+	d, st := dlLoadDisk()
+	safeLoadLog(dlFile(), st)
+	switch st {
+	case LoadedBackup:
+		hNotify("The download list was damaged", "The last good copy was loaded. The newest changes may be missing.")
+	case LoadedDamaged:
+		hNotify("The download list was damaged", "There is no good copy, so the list starts empty. The damaged file was kept.")
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.unread = st == LoadedUnreadable
 	if d.Config.Dir != "" {
 		m.cfg = d.Config
 	}
@@ -318,17 +323,62 @@ func (m *dlManager) load() {
 	}
 	m.seq = d.Seq
 	for _, it := range d.Items {
-		e := &dlEntry{dlItem: it}
-		switch it.State {
-		case "downloading":
-			e.State = "queued" // it was running when the program closed: carry on
-		case "queued", "paused", "done", "error":
-		default:
-			e.State = "error"
-		}
-		e.RetryAt = 0
-		m.items = append(m.items, e)
+		m.items = append(m.items, dlLoadedEntry(it))
 	}
+}
+
+func dlLoadDisk() (dlDisk, LoadState) {
+	var out dlDisk
+	st := SafeLoad(dlFile(), func(b []byte) error {
+		var d dlDisk
+		if err := json.Unmarshal(b, &d); err != nil {
+			return err
+		}
+		out = d
+		return nil
+	})
+	return out, st
+}
+
+func dlLoadedEntry(it dlItem) *dlEntry {
+	e := &dlEntry{dlItem: it}
+	switch it.State {
+	case "downloading":
+		e.State = "queued" // it was running when the program closed: carry on
+	case "queued", "paused", "done", "error":
+	default:
+		e.State = "error"
+	}
+	e.RetryAt = 0
+	return e
+}
+
+// loadLate tries again to read a list that another program held at the start, and puts what is in it together with what
+// was added since. Until that works nothing is saved over it.
+func (m *dlManager) loadLate() bool {
+	d, st := dlLoadDisk()
+	if st == LoadedUnreadable {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.unread = false
+	hLog("downloads.json can be read again")
+	if d.Config.Dir != "" && !m.cfgSet {
+		m.cfg = dlFixConfig(d.Config)
+	}
+	for k, v := range d.Hosts {
+		m.hosts[k] = max(v, m.hosts[k])
+	}
+	m.seq = max(m.seq, d.Seq)
+	var old []*dlEntry
+	for _, it := range d.Items {
+		if m.find(it.ID) == nil {
+			old = append(old, dlLoadedEntry(it))
+		}
+	}
+	m.items = append(old, m.items...)
+	return true
 }
 
 func dlFixConfig(c dlConfig) dlConfig {
@@ -392,7 +442,18 @@ func dlFixConfig(c dlConfig) dlConfig {
 	return c
 }
 
+// save writes the list and the settings. When that fails (a full disk, a file held by another program) the list stays
+// marked as changed, so the loop tries again.
 func (m *dlManager) save() {
+	m.saveMu.Lock()
+	defer m.saveMu.Unlock()
+	m.mu.Lock()
+	unread := m.unread
+	m.mu.Unlock()
+	if unread && !m.loadLate() {
+		m.saved(errSafeUnread, false)
+		return
+	}
 	m.mu.Lock()
 	d := dlDisk{Config: m.cfg, Hosts: m.hosts, Seq: m.seq}
 	for _, e := range m.items {
@@ -403,12 +464,36 @@ func (m *dlManager) save() {
 		}
 		d.Items = append(d.Items, it)
 	}
-	m.dirty = false
+	clean := m.scrub
+	m.dirty, m.scrub = false, false
 	m.mu.Unlock()
-	b, _ := json.MarshalIndent(d, "", " ")
-	_ = os.MkdirAll(filepath.Dir(dlFile()), 0o755)
-	_ = os.WriteFile(dlFile()+".tmp", b, 0o600)
-	_ = os.Rename(dlFile()+".tmp", dlFile())
+	b, err := json.MarshalIndent(d, "", " ")
+	if err == nil {
+		err = safeWrite(dlFile(), b, 0o600, clean)
+	}
+	m.saved(err, clean)
+}
+
+func (m *dlManager) saved(err error, clean bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	failed := err != nil
+	if failed {
+		m.dirty, m.scrub = true, m.scrub || clean
+	}
+	if failed == m.saveFailed {
+		return
+	}
+	m.saveFailed = failed
+	if !failed {
+		hLog("the download list is saved again")
+		return
+	}
+	hLog("the download list could not be saved (%s); trying again", dlErrClass(err))
+	hCount("list.not-saved")
+	goSafe("notify", func() {
+		hNotify("The download list could not be saved", "The disk may be full, or another program holds the file. "+hName()+" keeps trying.")
+	})
 }
 
 // ---- adding --------------------------------------------------------------------------------------------------------
@@ -802,6 +887,7 @@ func (m *dlManager) finishRun(e *dlEntry, t dlRunner, err error) {
 	switch {
 	case err == nil:
 		e.State, e.Err, e.Finished = "done", "", time.Now().Unix()
+		m.scrub = m.scrub || len(e.Header) > 0
 		e.Header = nil // sign-in cookies are not needed any more
 		if p := t.FinalPath(); p != "" {
 			e.Path = p
@@ -1256,6 +1342,7 @@ func (m *dlManager) remove(id string, deleteFiles bool) error {
 	for i, x := range m.items {
 		if x == e {
 			m.items = append(m.items[:i], m.items[i+1:]...)
+			m.scrub = true
 			break
 		}
 	}
@@ -1328,7 +1415,7 @@ func (m *dlManager) setConfig(c dlConfig) error {
 	m.mu.Lock()
 	changed := cfgDiff(m.cfg, c)
 	m.cfg = c
-	m.dirty = true
+	m.dirty, m.cfgSet = true, true
 	m.mu.Unlock()
 	if changed != "" {
 		hLog("settings: %s", changed)
@@ -1379,7 +1466,18 @@ func (m *dlManager) shutdown() {
 	case <-time.After(4 * time.Second):
 	}
 	m.loopWG.Wait()
-	m.save()
+	for try := 0; try < 3; try++ { // the last chance: do not give up at the first failure
+		if try > 0 {
+			time.Sleep(300 * time.Millisecond)
+		}
+		m.save()
+		m.mu.Lock()
+		failed := m.dirty
+		m.mu.Unlock()
+		if !failed {
+			break
+		}
+	}
 }
 
 func (m *dlManager) summary() (active int, speed float64) {

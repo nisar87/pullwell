@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -120,22 +119,42 @@ func extFile() string { return filepath.Join(hRoot(), "data", "extension.json") 
 func (s *extStore) load() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.loadLocked()
+}
+
+func (s *extStore) loadLocked() {
 	s.path = extFile()
-	if b, err := os.ReadFile(s.path); err == nil {
-		_ = json.Unmarshal(b, s)
-	}
+	st := SafeLoad(s.path, func(b []byte) error {
+		d := extStore{MinMB: 5}
+		if err := json.Unmarshal(b, &d); err != nil {
+			return err
+		}
+		s.Browsers, s.MinMB, s.Off, s.NoAsk = d.Browsers, d.MinMB, d.Off, d.NoAsk
+		return nil
+	})
+	safeLoadLog(s.path, st)
 	if s.MinMB < 0 || s.MinMB > 100000 {
 		s.MinMB = 5
 	}
 }
 
-func (s *extStore) saveLocked() {
+// freshLocked reads the file again when another program held it at the last try, so a change is not made to an empty list.
+func (s *extStore) freshLocked() {
+	if s.path != "" && s.path == extFile() && safeUnread(s.path) {
+		s.loadLocked()
+	}
+}
+
+func (s *extStore) saveLocked() { s.saveCleanLocked(false) }
+
+func (s *extStore) saveCleanLocked(clean bool) {
 	if s.path == "" {
 		s.path = extFile()
 	}
 	b, _ := json.MarshalIndent(s, "", " ")
-	_ = os.MkdirAll(filepath.Dir(s.path), 0o755)
-	_ = dlWriteFileAtomicMode(s.path, b, 0o600)
+	if err := safeWrite(s.path, b, 0o600, clean); err != nil {
+		hLog("extension.json could not be saved (%s)", dlErrClass(err))
+	}
 }
 
 func extHash(tok string) string { h := sha256.Sum256([]byte(tok)); return hex.EncodeToString(h[:]) }
@@ -154,6 +173,7 @@ var errExtCode = errors.New("that code is wrong or has expired")
 func (s *extStore) pair(code, name string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.freshLocked()
 	code = strings.ToLower(strings.NewReplacer(" ", "", "-", "").Replace(code))
 	if s.code == "" || time.Now().After(s.codeExp) {
 		s.code = ""
@@ -210,6 +230,7 @@ func (s *extStore) pairDirect(key, origin, name string) (string, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.freshLocked()
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 40 {
 		name = "Browser"
@@ -245,6 +266,7 @@ func (s *extStore) check(tok string) bool {
 	h := extHash(tok)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.freshLocked()
 	now := time.Now()
 	// too many wrong tokens in a minute: slow down guessing
 	keep := s.failures[:0]
@@ -270,6 +292,7 @@ func (s *extStore) check(tok string) bool {
 func (s *extStore) revoke(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.freshLocked()
 	var keep []extBrowser
 	for _, b := range s.Browsers {
 		if b.ID != id {
@@ -277,7 +300,7 @@ func (s *extStore) revoke(id string) {
 		}
 	}
 	s.Browsers = keep
-	s.saveLocked()
+	s.saveCleanLocked(true) // the copy must not bring a removed browser back
 }
 
 func (s *extStore) setConfig(minMB int, off, noAsk bool) error {
@@ -286,6 +309,7 @@ func (s *extStore) setConfig(minMB int, off, noAsk bool) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.freshLocked()
 	s.MinMB, s.Off, s.NoAsk = minMB, off, noAsk
 	s.saveLocked()
 	return nil
