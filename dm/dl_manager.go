@@ -1165,7 +1165,7 @@ func (m *dlManager) loop() {
 			}
 		}
 		if hold == "" {
-			for _, e := range m.items {
+			for _, e := range dlStartOrder(m.items) {
 				if active >= m.cfg.MaxActive {
 					break
 				}

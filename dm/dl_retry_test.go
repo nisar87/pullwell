@@ -283,3 +283,20 @@ func TestLongRetryAfterInTheMiddleFreesThePlace(t *testing.T) {
 		t.Error("the progress was not kept")
 	}
 }
+
+func TestDownloadsThatGetNowhereStartAfterTheOthers(t *testing.T) {
+	mk := func(id string, retries int, waited int64) *dlEntry {
+		return &dlEntry{dlItem: dlItem{ID: id, Retries: retries, Waited: waited}}
+	}
+	items := []*dlEntry{mk("dead5", 5, 400), mk("dead1", 1, 35), mk("hiccup", 1, 5), mk("dead1b", 1, 35), mk("new", 0, 0)}
+	var got []string
+	for _, e := range dlStartOrder(items) {
+		got = append(got, e.ID)
+	}
+	if s := strings.Join(got, " "); s != "hiccup new dead1 dead1b dead5" {
+		t.Fatal(s)
+	}
+	if items[0].ID != "dead5" {
+		t.Fatal("the list itself was reordered")
+	}
+}
