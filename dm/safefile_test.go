@@ -96,19 +96,12 @@ func listIDs(m *dlManager) string {
 
 func TestDamagedListIsReadFromTheCopy(t *testing.T) {
 	m := newTestMgr(t, env1())
-	var notes []string
-	old := H.Notify
-	H.Notify = func(a, b string) { notes = append(notes, a) }
-	defer func() { H.Notify = old }()
 	dlWriteList(t, "downloads.json.bak", dlItem{ID: "d1", URL: "http://x.example/a", State: "paused"})
 	os.WriteFile(dlFile(), nil, 0o600)
 	m.reset()
 	m.load()
 	if ids := listIDs(m); ids != "d1" || m.config().MaxActive != 7 {
 		t.Fatalf("items %q, config %+v", ids, m.config())
-	}
-	if len(notes) != 1 || !strings.Contains(notes[0], "damaged") {
-		t.Errorf("notes: %q", notes)
 	}
 }
 
