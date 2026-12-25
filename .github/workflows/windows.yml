@@ -8,8 +8,13 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      checks:
+        description: 'Only these window checks, for example "native_popout_check native_popout_check" (empty: everything)'
+        default: ''
 jobs:
   tests:
+    if: ${{ !inputs.checks }}
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -21,6 +26,7 @@ jobs:
       - run: go test -count=1 .
       - run: go test -count=1 -timeout 30m ./dm/
   program:
+    if: ${{ !inputs.checks }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -60,6 +66,9 @@ jobs:
       - name: Checks and screenshots in the real window
         shell: bash
         run: scripts/uitest/windows-window.sh "$RUNNER_TEMP/window.exe" window-results
+        env:
+          WINDOW_CHECKS: ${{ inputs.checks }}
+          WINDOW_SHOTS: ${{ inputs.checks && '0' || '1' }}
       - name: Keep the results
         if: always()
         uses: actions/upload-artifact@v4
@@ -67,6 +76,7 @@ jobs:
           name: window-results
           path: window-results
   extension:
+    if: ${{ !inputs.checks }}
     # The browser extension in a real Chromium on Windows: loaded exactly as the program hands it out, paired with
     # the code, big downloads taken over by the real Windows build, small ones left to the browser.
     runs-on: windows-latest

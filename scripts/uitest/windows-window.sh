@@ -58,6 +58,7 @@ for c in ${WINDOW_CHECKS:-ui_check menu_check prog_check feat_check flows_check 
   if [ "$rc" != 0 ] || [ "$fail" != 0 ]; then
     failed=1 # the program's own log (it has no links or names) tells what happened inside
     { echo "--- end of the program's log"; tail -40 "$work/$c/data/pullwell.log"; } >> "$out/$c.txt" 2>&1
+    cat "$out/$c.txt" # now: the same check can be asked for several times
   fi
   stop_app
 done
