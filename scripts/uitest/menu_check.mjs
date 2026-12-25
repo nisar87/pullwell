@@ -60,6 +60,14 @@ await click(p[0], p[1]); await sleep(150);
 check('clicking the open title closes it', !(await js('!!document.querySelector(".ctx")')));
 await mouse('mouseMoved', p[0], p[1] + 200); await sleep(100);
 check('hover alone does not open a menu', !(await js('!!document.querySelector(".ctx")')));
+// a low window: the longest menu stays under its title, and its last entry can be reached by scrolling
+await send('Emulation.setDeviceMetricsOverride', {width: 1000, height: 520, deviceScaleFactor: 1, mobile: false}); await sleep(200);
+p = await center('#menubar [data-mb="downloads"]'); await click(p[0], p[1]); await sleep(150);
+check('in a low window a long menu does not cover the menu bar', await js('(() => { const m = document.querySelector(".ctx").getBoundingClientRect(), b = document.querySelector("#menubar [data-mb=downloads]").getBoundingClientRect(); return Math.abs(m.top - b.bottom) < 2 && m.bottom <= innerHeight; })()'));
+check('and scrolls to its last entry', await js('(() => { const m = document.querySelector(".ctx"), l = [...m.querySelectorAll(":scope > button")].pop(); l.scrollIntoView({block: "nearest"}); return l.getBoundingClientRect().bottom <= m.getBoundingClientRect().bottom; })()'));
+await click(p[0], p[1]); await sleep(150);
+check('its title closes it again', !(await js('!!document.querySelector(".ctx")')));
+await send('Emulation.setDeviceMetricsOverride', {width: 1180, height: 760, deviceScaleFactor: 1, mobile: false}); await sleep(200);
 
 // keyboard: Alt+letter, arrows, Escape
 await key('d', 1); await sleep(150);
