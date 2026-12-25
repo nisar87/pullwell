@@ -41,6 +41,8 @@ wrong place.
 - Torrent files and lists larger than about 700 KB can be added.
 - "Show a finished download" could, now and then, show nothing or an older file.
 - A "finished" or "checksum" notification could, rarely, show the wrong name.
+- Uninstall, told to delete the list and settings too, could leave them behind when Windows still held a file. It now keeps
+  trying for 2 minutes.
 - After a login is changed or removed, the old one is also taken out of the backup copies.
 
 ## 0.17.4 (2026-12-03)

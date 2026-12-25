@@ -277,7 +277,14 @@ func main() {
 	ok = waitFor(30*time.Second, func() bool { return !exists(exe) })
 	check("Uninstall removes the program file", ok)
 	check("and the previous version", !exists(filepath.Join(dir, *name+"-previous.exe")))
-	check("and the data folder (when asked)", waitFor(45*time.Second, func() bool { return !exists(filepath.Join(dir, "data")) })) // deleted with retries: quitting saves state first, and a virus scanner can hold a file
+	dataDir := filepath.Join(dir, "data")
+	gone := waitFor(130*time.Second, func() bool { return !exists(dataDir) }) // the program tries for 2 minutes: a virus scanner or the window's helper processes can hold a file
+	check("and the data folder (when asked)", gone)
+	if !gone {
+		_ = filepath.Walk(dataDir, func(p string, fi os.FileInfo, err error) error { fmt.Println("  left:", p, err); return nil })
+		ps, _ := exec.Command("powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'cmd|webview|"+*name+"' } | ForEach-Object { \"  running: $($_.ProcessId) $($_.Name) $($_.CreationDate)\" }").CombinedOutput()
+		fmt.Print(string(ps))
+	}
 	check("and the Start menu entry", !exists(lnk))
 	check("and the startup entry", regQuery(`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, *name) == "")
 	check("and the link registration", regQuery(`HKCU\Software\Classes\`+scheme+`\shell\open\command`, "") == "")
