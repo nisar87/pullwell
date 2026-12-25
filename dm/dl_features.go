@@ -258,7 +258,8 @@ func (m *dlManager) relink(id, link string, hdr map[string]string) error {
 		e.Header = dlBindLogin(e.URL, e.Header) // the old cookies and login stay with the old address
 	}
 	e.URL = l
-	e.Retries, e.RetryAt, e.Err, e.Detail = 0, 0, "", ""
+	e.freshTries()
+	e.Err, e.Detail = "", ""
 	if e.State == "error" {
 		e.State = "queued"
 	}
