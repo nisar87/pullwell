@@ -404,6 +404,8 @@ type dlExportItem struct {
 	Mirrors  []string `json:"mirrors,omitempty"`
 	Hash     string   `json:"hash,omitempty"`
 	Finished bool     `json:"finished,omitempty"`
+	At       int64    `json:"finishedAt,omitempty"`
+	Size     int64    `json:"size,omitempty"` // of a finished file
 }
 
 type dlExportFile struct {
@@ -422,6 +424,9 @@ func (m *dlManager) exportList() dlExportFile {
 		it := dlExportItem{URL: e.URL, Name: e.Name, Queue: e.Queue, Mirrors: e.Mirrors, Hash: e.Hash, Finished: e.State == "done"}
 		if e.Dir != "" {
 			it.Dir = e.Dir
+		}
+		if it.Finished {
+			it.At, it.Size = e.Finished, max(e.Size, 0)
 		}
 		f.Items = append(f.Items, it)
 	}
@@ -684,13 +689,17 @@ func (m *dlManager) importItems(items []dlExportItem, queues []dlQueue) (map[str
 		if it.Dir != "" {
 			a.Dir = it.Dir
 		}
-		if it.Finished { // a finished entry is only kept if the file is not there yet: add it again, paused
+		if it.Finished { // it stays a finished one: nothing is fetched
 			f := false
 			a.Start = &f
 		}
-		if _, err := m.add(a); err != nil {
+		n, err := m.add(a)
+		if err != nil {
 			skipped++
 			continue
+		}
+		if it.Finished {
+			m.setFinished(n.ID, it)
 		}
 		added++
 	}
@@ -698,6 +707,33 @@ func (m *dlManager) importItems(items []dlExportItem, queues []dlQueue) (map[str
 		return nil, errors.New("there are no downloads in that file")
 	}
 	return map[string]any{"imported": added, "skipped": skipped, "items": m.views(), "config": m.config()}, nil
+}
+
+// setFinished makes a download that was just added from a list a finished one. The file is linked to it only when a file
+// with that name and size is in the folder: "Delete file" must never touch another one.
+func (m *dlManager) setFinished(id string, it dlExportItem) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e := m.find(id)
+	if e == nil {
+		return
+	}
+	e.State, e.Header, e.Finished = "done", nil, e.Added
+	if it.At > 0 && it.At <= e.Added {
+		e.Finished = it.At
+	}
+	if it.Size > 0 {
+		e.Size, e.Done = it.Size, it.Size
+	}
+	p := filepath.Join(m.dirOf(e, e.Name), e.Name)
+	fi, err := os.Stat(p)
+	switch {
+	case os.IsNotExist(err):
+		e.Note = "The file is not in the download folder"
+	case err == nil && fi.Mode().IsRegular() && it.Size > 0 && fi.Size() == it.Size && e.Kind != "torrent":
+		e.Path = p
+	}
+	m.dirty = true
 }
 
 // startQueue sets every paused or waiting download of a queue running ("" = the main queue).

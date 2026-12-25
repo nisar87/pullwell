@@ -737,6 +737,24 @@ func dlCategory(name string) string {
 	return "Other"
 }
 
+// dirOf is the folder a file called name of this download belongs in. Call with m.mu held.
+func (m *dlManager) dirOf(e *dlEntry, name string) string {
+	dir := e.Dir
+	if dir == "" {
+		dir = m.cfg.ruleDir(e.URL)
+	}
+	if dir == "" {
+		dir = m.cfg.CatDirs[e.cat(name)]
+	}
+	if dir == "" {
+		dir = m.cfg.Dir
+		if m.cfg.UseCategories {
+			dir = filepath.Join(dir, e.cat(name))
+		}
+	}
+	return dir
+}
+
 // pickPath decides where the file goes once the server told us its name. Also used again on retry, so an item keeps its path.
 func (m *dlManager) pickPath(e *dlEntry, info dlInfo) (string, error) {
 	m.mu.Lock()
@@ -751,19 +769,7 @@ func (m *dlManager) pickPath(e *dlEntry, info dlInfo) (string, error) {
 	if e.nameFixed() {
 		name = e.Name
 	}
-	dir := e.Dir
-	if dir == "" {
-		dir = m.cfg.ruleDir(e.URL)
-	}
-	if dir == "" {
-		dir = m.cfg.CatDirs[e.cat(name)]
-	}
-	if dir == "" {
-		dir = m.cfg.Dir
-		if m.cfg.UseCategories {
-			dir = filepath.Join(dir, e.cat(name))
-		}
-	}
+	dir := m.dirOf(e, name)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("cannot create the folder %s: %v", dir, err)
 	}

@@ -46,7 +46,8 @@ func registerDownloadRoutes(mux *http.ServeMux) {
 		}
 		if r.Method == http.MethodPost {
 			var in dlReq
-			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in) != nil {
+			// a .torrent file of 10 MB (in base64) and a list of 2000 downloads must fit
+			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 24<<20)).Decode(&in) != nil {
 				writeErr(w, 400, "bad request")
 				return
 			}

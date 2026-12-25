@@ -145,7 +145,7 @@ function infoOf(v){
   if (v.state === 'done' && v.verify === 'ok') out.push('<span class="good">Checksum OK</span>');
   if (v.state === 'done' && v.verify === 'checking') out.push('Checking checksum…');
   if (v.kind === 'torrent' && v.state === 'downloading') out.push(`${v.peers||0} peers${v.seeds ? `, ${v.seeds} seeds` : ''}`);
-  if (v.note && v.state !== 'done') out.push(esc(v.note));
+  if (v.note && (v.state !== 'done' || !v.path)) out.push(esc(v.note));
   if (v.err && v.state !== 'done') out.push(esc(v.err));
   if (v.queue) out.push(`${esc(I18N.t('Queue'))}: <span data-nt dir="auto">${esc(dlQueueName(v.queue))}</span>`);
   if (v.limit > 0 && v.state !== 'done') out.push('Limit ' + bytes(v.limit) + '/s');
