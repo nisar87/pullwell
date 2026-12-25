@@ -914,6 +914,9 @@ func (m *dlManager) finishRun(e *dlEntry, t dlRunner, err error) {
 	e.NoResume = pr.NoResume
 	if err != nil {
 		e.countProgress()
+		if e.SavedAuth { // it may have been changed or removed during the run
+			m.followLogin(e)
+		}
 	}
 	if e.Bytes == nil {
 		e.Bytes = map[string]int64{}
@@ -1394,6 +1397,7 @@ func (m *dlManager) resume(id string) error {
 		m.followLogin(e)
 	} else if e.State == "queued" && e.RetryAt > 0 { // waiting for its next try: now
 		e.freshTries()
+		m.followLogin(e)
 	}
 	m.dirty = true
 	return nil
@@ -1411,8 +1415,38 @@ func (e *dlEntry) useSavedLogin() {
 		h = dlWithoutAuth(h)
 	}
 	h = dlWithSavedLogin(e.URL, h)
+	if dlSavedScope(h) && e.leftHTTPS(h[authScopeKey]) {
+		h = dlWithoutAuth(h)
+	}
 	e.SavedAuth = dlSavedScope(h)
 	e.Header = dlBindLogin(e.URL, h)
+}
+
+// leftHTTPS says whether the download is at an http address now although it also has an https one on site: a login used
+// there does not go over the open line. (An http link given on its own is the person's choice.)
+func (e *dlEntry) leftHTTPS(site string) bool {
+	if u, err := url.Parse(e.URL); err != nil || u.Scheme == "https" {
+		return false
+	}
+	for _, l := range e.Mirrors {
+		if u, err := url.Parse(l); err == nil && u.Scheme == "https" && dlHostCovers(site, u.Hostname()) {
+			return true
+		}
+	}
+	return false
+}
+
+// followLogins is called when a saved login was changed or removed: no download on the list keeps the old one. One that
+// is running follows when its run ends.
+func (m *dlManager) followLogins() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, e := range m.items {
+		if e.SavedAuth && !e.running {
+			m.followLogin(e)
+			m.dirty = true
+		}
+	}
 }
 
 // followLogin is useSavedLogin for a download on the list: a login that is no longer used does not stay in the copy of

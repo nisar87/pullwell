@@ -25,6 +25,7 @@ wrong place.
 
 - **Logins stay with their website.** When a download link led on to another website, Pullwell also sent it the cookies
   and the password of the first one. Now they go only to the website they were given for, and never from https to http.
+  This also holds when a download moves on to a mirror.
 - **An expired link no longer destroys the unfinished file.** Pressing Resume on an expired link could replace the part
   already downloaded with the website's sign-in page and call it finished. Now the download stops, says why, and keeps
   what you have. Give it a new link to continue, or choose **Start over…**.
@@ -43,7 +44,8 @@ wrong place.
 - A "finished" or "checksum" notification could, rarely, show the wrong name.
 - Uninstall, told to delete the list and settings too, could leave them behind when Windows still held a file. It now keeps
   trying for 2 minutes.
-- After a login is changed or removed, the old one is also taken out of the backup copies.
+- A login you change or remove in Options is changed or removed at once for the downloads already in the list, and the old
+  one is also taken out of the backup copies.
 
 ## 0.17.4 (2026-12-03)
 

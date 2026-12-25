@@ -229,11 +229,13 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 				return nil, err
 			}
 		}
+		m.followLogins()
 		return map[string]any{"logins": savedLogins.list()}, nil
 	case "loginRemove":
 		if err := savedLogins.remove(in.Host); err != nil {
 			return nil, err
 		}
+		m.followLogins()
 		return map[string]any{"logins": savedLogins.list()}, nil
 	case "cancelPower":
 		m.mu.Lock()

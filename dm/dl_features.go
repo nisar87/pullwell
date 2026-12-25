@@ -179,13 +179,32 @@ func (m *dlManager) rotateMirror(e *dlEntry) bool {
 	m.elog(e, "Switching to the mirror %s", dlHostOf(next)) // the problem has its own line
 	e.Header = dlBindLogin(e.URL, e.Header)                 // (saved by an older version) the login stays with the address it was given for
 	e.URL = next
-	if e.SavedAuth { // each address has its own saved login
-		m.followLogin(e)
-	}
+	m.followLogin(e) // each address has its own saved login
 	e.mirrorTries++
 	e.Retries, e.RetryAt, e.Err, e.Detail = 0, 0, "", ""
 	e.State, e.Note = "queued", "Trying another address"
 	return true
+}
+
+// dlShortAddr is an address as a message can show it: not too long, and without a password in it.
+func dlShortAddr(s string) string {
+	pre, rest, ok := strings.Cut(s, "://")
+	if !ok {
+		pre, rest = "", s
+	} else {
+		pre += "://"
+	}
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 {
+		end = len(rest)
+	}
+	if i := strings.LastIndexByte(rest[:end], '@'); i >= 0 {
+		rest = rest[i+1:]
+	}
+	if r := []rune(pre + rest); len(r) > 120 {
+		return string(r[:119]) + "…"
+	}
+	return pre + rest
 }
 
 func dlCleanMirrors(in []string, self string) ([]string, error) {
@@ -198,7 +217,7 @@ func dlCleanMirrors(in []string, self string) ([]string, error) {
 		}
 		l, err := dlCleanFileURL(s)
 		if err != nil {
-			return nil, errors.New("This mirror address cannot be used: " + s)
+			return nil, errors.New("This mirror address cannot be used: " + dlShortAddr(s))
 		}
 		l, _ = dlSplitAuth(l)
 		if !seen[l] && len(out) < 8 {

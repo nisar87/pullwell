@@ -57,7 +57,9 @@
     for (const p of dict.pats) {
       const m = p.re.exec(k);
       // a value that spans the " · " of a joined text is several texts: tx0 takes them one by one
-      if (m && !(k.includes(' · ') && !p.dot && m.slice(1).some(v => v.includes(' · ')))) return p.to.replace(/\{(\d+)\}/g, (_, i) => { const v = m[+i + 1]; if (v === undefined) return ''; const t = dict.exact.get(norm(v)); return t !== undefined ? t : isolate(v); });
+      if (m && !(k.includes(' · ') && !p.dot && m.slice(1).some(v => v.includes(' · ')))) return p.to.replace(/\{(\d+)\}/g, (_, i) => { const v = m[+i + 1]; if (v === undefined) return ''; const t = dict.exact.get(norm(v)); if (t !== undefined) return t;
+        const whole = /\s.*[.?!\]]$/.test(v) ? tx0(v) : null;   // "Problem: The website is busy. ...": the value is a sentence of its own
+        return whole !== null ? whole : isolate(v); });
     }
     return null;
   }

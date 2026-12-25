@@ -242,7 +242,7 @@ input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px;margin:0}
 .hint2{color:var(--mute);font-size:var(--fs);line-height:1.5}
 .note{padding:9px 12px;border-radius:var(--r);font-size:var(--fs);display:flex;gap:10px;align-items:center;border:1px solid var(--line);background:var(--sunk)}
 .note.warn{background:color-mix(in srgb,var(--warn) 10%,var(--surface));border-color:color-mix(in srgb,var(--warn) 35%,transparent)}
-.note.bad{background:color-mix(in srgb,var(--bad) 10%,var(--surface));border-color:color-mix(in srgb,var(--bad) 35%,transparent);white-space:pre-wrap}
+.note.bad{background:color-mix(in srgb,var(--bad) 10%,var(--surface));border-color:color-mix(in srgb,var(--bad) 35%,transparent);white-space:pre-wrap;overflow-wrap:anywhere}
 .good{color:var(--good)} .bad{color:var(--bad)}
 .rec{font-style:normal;font-weight:600;font-size:var(--fs-xs);color:var(--good);background:color-mix(in srgb,var(--good) 13%,transparent);padding:1px 7px;border-radius:99px;margin-left:6px}
 .scrollbox{border:1px solid var(--line);border-radius:var(--r);padding:6px 10px;overflow:auto;background:var(--raised)}

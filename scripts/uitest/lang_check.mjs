@@ -92,6 +92,8 @@ await js(`(() => { const s = document.querySelector('#optLang'); s.value = 'ur';
 check('choosing Urdu in Options switches the window', (await js('document.documentElement.lang')) === 'ur' && (await js(`document.querySelector('[data-tb=add] span').textContent`)) !== 'New download');
 await send('Page.navigate', {url}); await sleep(2200);
 check('the choice is still there after a restart of the page', (await js('document.documentElement.lang')) === 'ur');
+const probText = await js(`I18N.t('Problem: The website is busy or limits downloads. Pullwell will try again.')`);
+check('a problem in the event log is translated as a whole', !/website|will try/.test(probText), probText);
 await js(`localStorage.removeItem('pw.lang')`); await send('Page.navigate', {url}); await sleep(2000);
 check('automatic follows the browser language (English here)', (await js('document.documentElement.lang')) === 'en');
 // the View menu lists the languages too

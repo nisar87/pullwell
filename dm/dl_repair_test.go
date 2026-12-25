@@ -260,6 +260,14 @@ func TestReplacedLoginIsNotLeftInTheCopies(t *testing.T) {
 			}
 			return m.resume(id)
 		},
+		"changed in Options": func(m *dlManager, id string) error {
+			_, err := m.handle(dlReq{Action: "loginSet", Host: "example.com", dlAdd: dlAdd{User: "u", Pass: "new"}})
+			return err
+		},
+		"removed in Options": func(m *dlManager, id string) error {
+			_, err := m.handle(dlReq{Action: "loginRemove", Host: "example.com"})
+			return err
+		},
 		"new link": func(m *dlManager, id string) error { return m.relink(id, "https://other.example/f", nil) },
 	} {
 		m := newTestMgr(t, newSimEnv())
@@ -322,5 +330,61 @@ func TestAnswerOfAWebsiteIsASentence(t *testing.T) {
 	}
 	if s := (dlHTTPErr{Code: 599}).Error(); s != "The website answered 599." {
 		t.Fatal(s)
+	}
+}
+
+// "Resume" on a download that waits for its next try uses the login as it is saved now.
+func TestWaitingDownloadTakesTheChangedLogin(t *testing.T) {
+	newTestMgr(t, newSimEnv())
+	if err := savedLogins.set("example.com", "u", "new"); err != nil {
+		t.Fatal(err)
+	}
+	e := dlLoadedEntry(dlItem{ID: "x", URL: "https://example.com/a", State: "queued", SavedAuth: true,
+		Header: map[string]string{"Authorization": "Basic b2xk", authScopeKey: "https://example.com"}})
+	e.RetryAt = time.Now().Unix() + 600
+	m := &dlManager{items: []*dlEntry{e}}
+	if err := m.resume("x"); err != nil {
+		t.Fatal(err)
+	}
+	if e.Header["Authorization"] != dlBasicAuth("u", "new") || !m.scrub {
+		t.Fatal("the old login is still used")
+	}
+}
+
+// A saved login is not sent to an http mirror of an https link, and it is there again when the download comes back; so
+// it is after a mirror on a website without a saved login.
+func TestSavedLoginOverMirrorsAndBack(t *testing.T) {
+	newTestMgr(t, newSimEnv())
+	if err := savedLogins.set("example.com", "u", "pw"); err != nil {
+		t.Fatal(err)
+	}
+	for _, mirror := range []string{"http://example.com/a", "http://files.example.com/a", "https://other.example/a"} {
+		e := dlLoadedEntry(dlItem{ID: "x", URL: "https://example.com/a", State: "paused", Mirrors: []string{mirror}})
+		m := &dlManager{items: []*dlEntry{e}}
+		e.useSavedLogin()
+		for i, want := range []bool{true, false, true} {
+			if i > 0 && !m.rotateMirror(e) {
+				t.Fatal("no mirror")
+			}
+			if got := e.Header["Authorization"] != ""; got != want {
+				t.Errorf("mirror %s, step %d: a login is sent: %v", mirror, i, got)
+			}
+		}
+	}
+	// an http link of its own does get it
+	e := dlLoadedEntry(dlItem{ID: "x", URL: "http://example.com/a", State: "paused"})
+	if e.useSavedLogin(); e.Header["Authorization"] == "" {
+		t.Error("an http link gets no saved login")
+	}
+}
+
+func TestAddressInAMessageIsShortAndHasNoPassword(t *testing.T) {
+	for in, want := range map[string]string{
+		"ftpx://ann:pw@host/a@b": "ftpx://host/a@b", "ann:pw@host": "host", "nonsense": "nonsense",
+		"x://" + strings.Repeat("é", 300): "x://" + strings.Repeat("é", 115) + "…",
+	} {
+		if got := dlShortAddr(in); got != want {
+			t.Errorf("%q: %q", in, got)
+		}
 	}
 }
