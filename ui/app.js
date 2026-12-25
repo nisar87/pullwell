@@ -116,6 +116,7 @@ async function checkPendingAdd(){
     if (k && k.ask) { openAsk(k.ask); return; }
     const r = await api('app', {take: 'add'}); if (r && r.add) addDialog(r.add.trim());
     else if (r && r.view === 'complete') { // "show a finished download": its window, with Open and Open folder
+      await loadDL(); // it can have finished after the list was last read
       const top = DL.items.filter(v => v.state === 'done').sort((a, b) => (b.finished || 0) - (a.finished || 0))[0];
       if (top) { sel.clear(); sel.add(top.id); cur = top.id; render(); progressBox(top.id); }
     }

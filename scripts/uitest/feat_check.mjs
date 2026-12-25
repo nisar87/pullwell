@@ -87,6 +87,10 @@ await js('dlClose()');
 await call({action: 'add', url: `${fx}/file/300KB`, force: true});
 for (let i = 0; i < 20 && !(await js('!!document.querySelector("#pgTitle")')); i++) await sleep(500);
 check('when a download finishes its window comes up, Complete, with Open', (await js('document.querySelector("#pgState") ? document.querySelector("#pgState").textContent + " · " + document.querySelector("#pgTitle").textContent : ""')).startsWith('Complete · 300KB') && (await js('document.querySelector("#pgMain").textContent')) === 'Open');
+await js('dlClose()'); await sleep(300);
+// it finished just after the page last read the list: the page is told to show it before it knows it is done
+await js(`(async () => { while (loading || addChecking) await new Promise(r => setTimeout(r, 20)); const real = window.fetch; window.fetch = async (u, o) => o && /"take":"add"/.test(o.body || '') ? new Response('{"view":"complete"}', {headers: {'Content-Type': 'application/json'}}) : real(u, o); try { DL.items = DL.items.filter(v => v.state !== 'done'); await checkPendingAdd(); } finally { window.fetch = real; } })()`);
+check('also when it finished after the list was last read', (await js('document.querySelector("#pgTitle") ? document.querySelector("#pgTitle").textContent : ""')).startsWith('300KB'));
 await js('dlClose()');
 await fetch(url + 'api/app', {method: 'POST', headers: H, body: '{"showDone":false}'});
 // text size: menus stay under their titles and the window still fits

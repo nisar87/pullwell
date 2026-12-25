@@ -20,6 +20,7 @@ Safety fixes: nothing you downloaded, and no login, gets lost or sent to the wro
   can be refused for now; `www.` works.
 - Loading a saved list keeps finished downloads finished; "Resume all" used to download them all again.
 - Torrent files and lists larger than about 700 KB can be added.
+- "Show a finished download" could, now and then, show nothing or an older file.
 - A "finished" or "checksum" notification could, rarely, show the wrong name.
 
 ## 0.17.4 (2026-12-03)
