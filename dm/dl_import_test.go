@@ -90,8 +90,9 @@ func TestImportedFinishedDownloadsStayFinished(t *testing.T) {
 func TestLargeRequestsReachTheDownloadsRouteOnly(t *testing.T) {
 	newTestMgr(t, env1())
 	mux := http.NewServeMux()
+	was := Enabled()
 	enabledFlag.set(true)
-	defer enabledFlag.set(false)
+	defer enabledFlag.set(was)
 	registerDownloadRoutes(mux)
 	post := func(path string, size int) string {
 		b, _ := json.Marshal(map[string]any{"action": "torrentInfo", "torrent": strings.Repeat("A", size)})
