@@ -37,6 +37,7 @@ func TestImportedFinishedDownloadsStayFinished(t *testing.T) {
 	os.Remove(filepath.Join(dir, "gone.zip"))
 	os.WriteFile(other.Path, []byte("another file with that name"), 0o644)
 
+	m.shutdown() // the next one changes the folder both would save to
 	m2 := newTestMgr(t, env1())
 	setCfg(t, m2, func(c *dlConfig) { c.Dir, c.UseCategories = dir, false })
 	asked.Store(0)

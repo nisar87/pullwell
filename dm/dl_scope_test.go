@@ -126,6 +126,7 @@ func TestLoginStaysWithItsSiteAfterARedirect(t *testing.T) {
 			scopeDone(t, m, scopeAdd(t, m, dlAdd{URL: "http://www.site.local/start"}))
 			s.check(t, "www.site.local", true)
 			s.check(t, c.to, c.login)
+			m.shutdown() // the next one changes the folder both would save to
 		}
 	}
 }
@@ -281,6 +282,7 @@ func TestRefusedStorageAddressIsAskedThroughTheLink(t *testing.T) {
 		m := s.manager(t)
 		scopeDone(t, m, scopeAdd(t, m, dlAdd{URL: "http://www.site.local/get?id=7"}))
 		s.check(t, "store.local", false)
+		m.shutdown()
 	}
 }
 
