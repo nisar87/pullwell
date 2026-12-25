@@ -21,7 +21,7 @@ async function paint() {
   $('vbtn').checked = s.videoBtn !== false;
   $('on').checked = s.localOn !== false && d.enabled !== false;
   $('on').disabled = d.enabled === false;
-  $('min').textContent = d.enabled === false ? 'Switched off in {{NAME}}.' : 'Files of ' + d.minMB + ' MB and more are sent (change this in {{NAME}}, Options).';
+  $('min').textContent = d.enabled === false ? 'Switched off in {{NAME}}.' : 'Files of ' + d.minMB + ' MB or more. Change this in {{NAME}}, Options, Browser.';
   $('ign').value = (s.ignore || []).join('\n');
   $('typ').value = (s.types || []).join(', ');
   try { const has = await api.permissions.contains({ origins: ['<all_urls>'] }); $('perm').hidden = has; } catch (e) { $('perm').hidden = true; }
