@@ -31,7 +31,13 @@
     }
     d.pats.sort((a, b) => b.len - a.len);
   }
+  // CSS lets a line take its direction from its first letters: a sentence that begins with a name in Latin letters is
+  // marked as right-to-left
   function tx(s) {
+    const r = tx0(s);
+    return rtl && r !== null && /^[^A-Za-z\u0590-\u08ff]*[A-Za-z]/.test(r) && /[\u0590-\u08ff]/.test(r) ? '\u200f' + r : r;
+  }
+  function tx0(s) {
     if (!dict) return null;
     const k = norm(s);
     if (!k) return null;

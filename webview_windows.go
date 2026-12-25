@@ -24,6 +24,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"pullwell/dm"
 )
 
 var (
@@ -634,9 +636,7 @@ func placementFile() string { return filepath.Join(appRoot, "data", "window.json
 
 func loadPlacement() placement {
 	var p placement
-	if b, err := os.ReadFile(placementFile()); err == nil {
-		_ = json.Unmarshal(b, &p)
-	}
+	dm.SafeLoad(placementFile(), func(b []byte) error { return json.Unmarshal(b, &p) })
 	return p
 }
 
@@ -667,7 +667,7 @@ func savePlacement() {
 	m, _, _ := pIsIconic.Call(mw.hwnd)
 	p.Max = z != 0 || (m != 0 && wp.Flags&2 != 0) // WPF_RESTORETOMAXIMIZED: minimised from maximised
 	if b, err := json.Marshal(p); err == nil {
-		_ = os.WriteFile(placementFile(), b, 0o644)
+		_ = dm.SafeWrite(placementFile(), b, 0o644)
 	}
 }
 

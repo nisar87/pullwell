@@ -187,13 +187,13 @@ func TestResumeNeverReplacesALoginOrGivesItToAnotherSite(t *testing.T) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if len(sent.Header) != 2 || sent.Header["authorization"] != "Bearer from-the-browser" {
+	if sent.Header["authorization"] != "Bearer from-the-browser" || sent.Header["Authorization"] != "" || sent.Header["Cookie"] != "a=b" {
 		t.Error("the login the browser sent was changed")
 	}
 	if len(other.Header) != 0 {
 		t.Error("another site got the login")
 	}
-	if sub.Header["Authorization"] != dlBasicAuth("saved", "x") || sub.Header[authScopeKey] != "example.com" || sub.Header["Cookie"] != "a=b" {
+	if sub.Header["Authorization"] != dlBasicAuth("saved", "x") || sub.Header[authScopeKey] != "https://example.com" || sub.Header["Cookie"] != "a=b" {
 		t.Error("the site's subdomain did not get the login, or lost its cookie")
 	}
 	for _, e := range []*dlEntry{sent, other, sub} {
@@ -217,7 +217,7 @@ func TestAChangedOrRemovedSavedLoginIsFollowedOnResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.useSavedLogin()
-	if e.Header["Authorization"] != dlBasicAuth("saved", "new") || e.Header[authScopeKey] != "example.com" || e.Header["Cookie"] != "a=b" {
+	if e.Header["Authorization"] != dlBasicAuth("saved", "new") || e.Header[authScopeKey] != "https://example.com" || e.Header["Cookie"] != "a=b" {
 		t.Fatal("the changed login was not used")
 	}
 	if before["Authorization"] != dlBasicAuth("saved", "old") {

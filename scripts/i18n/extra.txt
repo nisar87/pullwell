@@ -45,11 +45,11 @@ The file on the website changed while it was downloading. Start it again.
 The website refused the download. You may need to sign in, or the link has expired. [HTTP {0}]
 The website is busy or limits downloads. {0} will try again.
 Waiting for an internet connection.
-Not enough free space for this file ({0}; {1} keeps 32 MB spare). Free some space or choose another folder, then press Resume.
-The disk is full. Free some space and press Resume.
-{0} cannot save to this folder. Choose another folder, then press Resume.
+Not enough free space for this file ({0}; {1} keeps 32 MB spare). Free some space and choose Try again, or choose another folder.
+The disk is full. Free some space and choose Try again, or choose another folder.
+{0} cannot save to this folder. Choose another folder.
 The file name or folder path is too long for Windows. Choose a folder with a shorter path, or rename the download.
-The download folder is missing. Reconnect the drive or choose another folder, then press Resume.
+The download folder is missing. Reconnect the drive and choose Try again, or choose another folder.
 The website address could not be found. Check the link, or your DNS.
 The website refused the connection.
 The website did not answer in time.
@@ -77,8 +77,8 @@ Computer
 {0} chosen
 Problem: {0}
 Problem: The website refused the download. You may need to sign in, or the link has expired. [HTTP {0}]
-Problem: {0} cannot save to this folder. Choose another folder, then press Resume.
-Problem: Not enough free space for this file ({0}; {1} keeps 32 MB spare). Free some space or choose another folder, then press Resume.
+Problem: {0} cannot save to this folder. Choose another folder.
+Problem: Not enough free space for this file ({0}; {1} keeps 32 MB spare). Free some space and choose Try again, or choose another folder.
 The website's security certificate is not trusted, so {0} stopped. Open the link in your browser to see why.
 {0} download is paused and continues the next time you start {1}.
 {0} downloads are paused and continue the next time you start {1}.
@@ -146,3 +146,71 @@ Type the website, for example example.com.
 Type the user name (it cannot contain a colon).
 That password is not usable.
 Too many saved logins (500 at most).
+The file on the website has changed, so this download cannot continue. The part you have is kept. Choose Start over to get the new file.
+The link has expired or needs you to sign in: the website sent a web page instead of the file. The part you have is kept. Get a new link from the website, then choose Paste a new link.
+The website does not let this download continue right now. The part you have is kept. Try again later, or choose Start over.
+Started over
+Pause the download first, then start it over.
+Another program is using the unfinished file, try again in a moment.
+Trying again at {0}
+{0} Pullwell kept trying for 24 hours and stopped. Choose Try again to go on.
+The file is not in the download folder
+{0} (limit {1}/s)
+This line could not be used.
+These {0} lines could not be used.
+{0} added. This line could not be used.
+{0} added. These {1} lines could not be used.
+Only http, https and ftp links work here.
+This folder is inside the download's own folder. Choose another folder.
+A torrent checks its files by itself: press Resume.
+The website answered {0}.
+Problem: The website answered {0}.
+The link leads to an address inside your own network, so {0} did not open it.
+The link leads to an address inside your own network.
+The download stopped before the file was complete.
+The torrent data is damaged.
+This is not a torrent file (no info section).
+The torrent has an unusable piece size.
+The torrent has no files or too many.
+The torrent has a file with an unsafe name.
+The torrent has no length.
+The torrent's size and piece list do not match.
+That is not a magnet link.
+The magnet link has a damaged hash.
+The magnet link has no torrent hash (BitTorrent v1).
+The torrent has two files with the same name or place: {0}
+The torrent has a file that is also a folder: {0}
+There is not enough space on the disk for this torrent.
+Torrent not found.
+The list of files does not match.
+This is a live stream (it has no end). {0} only downloads recorded videos.
+This stream has several periods (for example ads in between). {0} cannot download that yet.
+The video description lists no picture or sound that {0} can download.
+This stream is copy-protected. {0} cannot download it.
+The video description has no content.
+The stream has too many parts.
+This stream has too many parts.
+The stream's part list cannot be read.
+The video description has no parts.
+This is not a video playlist.
+The video playlist lists no video.
+A part of the stream is unusually large.
+The video playlist is not what it should be.
+The sound playlist is not what it should be.
+The video playlist has no parts.
+The stream points to a link that is not a web address.
+The file's place is not known.
+Encrypted FTP (ftps://) is not supported yet. Use an http or https link, or plain ftp://.
+The FTP server refused the login. It may need a user name and password: use Add with options.
+That FTP link is a folder, not a file.
+The password could not be stored safely: {0}
+That is not a Metalink file.
+The Metalink file lists no files.
+The Metalink file lists too many files (100 at most).
+The Metalink file has no web or FTP addresses to download from.
+The Metalink file is too large.
+None of the files in the Metalink file could be added.
+Proxies of the kind "{0}" are not supported. Use http or socks5.
+Could not reach github.com: {0}
+Windows uses no proxy.
+Windows uses an automatic proxy setup script, which {0} cannot read. If downloads fail, type the proxy below.

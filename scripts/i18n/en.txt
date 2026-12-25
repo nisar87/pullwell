@@ -556,11 +556,11 @@
 601|The website refused the download. You may need to sign in, or the link has expired. [HTTP {0}]
 602|The website is busy or limits downloads. {0} will try again.
 603|Waiting for an internet connection.
-604|Not enough free space for this file ({0}; {1} keeps 32 MB spare). Free some space or choose another folder, then press Resume.
-605|The disk is full. Free some space and press Resume.
-606|{0} cannot save to this folder. Choose another folder, then press Resume.
+604|Not enough free space for this file ({0}; {1} keeps 32 MB spare). Free some space and choose Try again, or choose another folder.
+605|The disk is full. Free some space and choose Try again, or choose another folder.
+606|{0} cannot save to this folder. Choose another folder.
 607|The file name or folder path is too long for Windows. Choose a folder with a shorter path, or rename the download.
-608|The download folder is missing. Reconnect the drive or choose another folder, then press Resume.
+608|The download folder is missing. Reconnect the drive and choose Try again, or choose another folder.
 609|The website address could not be found. Check the link, or your DNS.
 610|The website refused the connection.
 611|The website did not answer in time.
@@ -675,8 +675,8 @@
 729|{0} chosen
 730|Problem: {0}
 731|Problem: The website refused the download. You may need to sign in, or the link has expired. [HTTP {0}]
-732|Problem: {0} cannot save to this folder. Choose another folder, then press Resume.
-733|Problem: Not enough free space for this file ({0}; {1} keeps 32 MB spare). Free some space or choose another folder, then press Resume.
+732|Problem: {0} cannot save to this folder. Choose another folder.
+733|Problem: Not enough free space for this file ({0}; {1} keeps 32 MB spare). Free some space and choose Try again, or choose another folder.
 734|The website's security certificate is not trusted, so {0} stopped. Open the link in your browser to see why.
 735|{0} download is paused and continues the next time you start {1}.
 736|{0} downloads are paused and continue the next time you start {1}.
@@ -758,3 +758,81 @@
 812|That password is not usable.
 813|Too many saved logins (500 at most).
 814|Save changes
+815|The file on the website has changed, so this download cannot continue. The part you have is kept. Choose Start over to get the new file.
+816|The link has expired or needs you to sign in: the website sent a web page instead of the file. The part you have is kept. Get a new link from the website, then choose Paste a new link.
+817|The website does not let this download continue right now. The part you have is kept. Try again later, or choose Start over.
+818|Start over…
+819|Start over
+820|Start this download over?
+821|The part already downloaded is deleted, and the download begins again from the start.
+822|Started over
+823|Pause the download first, then start it over.
+824|Another program is using the unfinished file, try again in a moment.
+825|Trying again at {0}
+826|{0} Pullwell kept trying for 24 hours and stopped. Choose Try again to go on.
+827|The file is not in the download folder
+828|Find links
+829|saved
+830|{0} (limit {1}/s)
+831|This line could not be used.
+832|These {0} lines could not be used.
+833|{0} added. This line could not be used.
+834|{0} added. These {1} lines could not be used.
+835|Only http, https and ftp links work here.
+836|This folder is inside the download's own folder. Choose another folder.
+837|A torrent checks its files by itself: press Resume.
+838|The website answered {0}.
+839|Problem: The website answered {0}.
+840|The link leads to an address inside your own network, so {0} did not open it.
+841|The link leads to an address inside your own network.
+842|The download stopped before the file was complete.
+843|The torrent data is damaged.
+844|This is not a torrent file (no info section).
+845|The torrent has an unusable piece size.
+846|The torrent has no files or too many.
+847|The torrent has a file with an unsafe name.
+848|The torrent has no length.
+849|The torrent's size and piece list do not match.
+850|That is not a magnet link.
+851|The magnet link has a damaged hash.
+852|The magnet link has no torrent hash (BitTorrent v1).
+853|The torrent has two files with the same name or place: {0}
+854|The torrent has a file that is also a folder: {0}
+855|There is not enough space on the disk for this torrent.
+856|Torrent not found.
+857|The list of files does not match.
+858|This is a live stream (it has no end). {0} only downloads recorded videos.
+859|This stream has several periods (for example ads in between). {0} cannot download that yet.
+860|The video description lists no picture or sound that {0} can download.
+861|This stream is copy-protected. {0} cannot download it.
+862|The video description has no content.
+863|The stream has too many parts.
+864|This stream has too many parts.
+865|The stream's part list cannot be read.
+866|The video description has no parts.
+867|This is not a video playlist.
+868|The video playlist lists no video.
+869|A part of the stream is unusually large.
+870|The video playlist is not what it should be.
+871|The sound playlist is not what it should be.
+872|The video playlist has no parts.
+873|The stream points to a link that is not a web address.
+874|The file's place is not known.
+875|Encrypted FTP (ftps://) is not supported yet. Use an http or https link, or plain ftp://.
+876|The FTP server refused the login. It may need a user name and password: use Add with options.
+877|That FTP link is a folder, not a file.
+878|The password could not be stored safely: {0}
+879|That is not a Metalink file.
+880|The Metalink file lists no files.
+881|The Metalink file lists too many files (100 at most).
+882|The Metalink file has no web or FTP addresses to download from.
+883|The Metalink file is too large.
+884|None of the files in the Metalink file could be added.
+885|Type the proxy as host:port, for example 10.0.0.1:8080
+886|That is not a proxy address. Type host:port, for example 10.0.0.1:8080
+887|Proxies of the kind "{0}" are not supported. Use http or socks5.
+888|The proxy needs a port, for example 10.0.0.1:8080
+889|Could not reach github.com: {0}
+890|The proxy asks for a user name and password. Type it as http://user:password@host:port
+891|Windows uses no proxy.
+892|Windows uses an automatic proxy setup script, which {0} cannot read. If downloads fail, type the proxy below.

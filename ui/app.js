@@ -134,7 +134,7 @@ async function dlAct(body, okMsg){
 // what the small coloured icon says: the file type (MP4, ZIP ...), or a short word for torrents and streams
 const extOf = v => { if (v.kind === 'torrent') return 'TOR'; const m = /\.([a-z0-9]{1,4})$/i.exec(v.name || ''); return m ? m[1].toUpperCase() : (v.category || 'Other').slice(0, 3).toUpperCase(); };
 const pctOf = v => v.state === 'done' ? 100 : v.size > 0 ? Math.min(100, v.done / v.size * 100) : 0;
-const dlStateText = v => v.state === 'downloading' ? 'Downloading' : v.state === 'queued' ? (v.retryAt > Date.now()/1000 ? 'Trying again soon' : 'Waiting') : v.state === 'paused' ? 'Paused' : v.state === 'done' ? 'Finished' : 'Failed';
+const dlStateText = v => v.state === 'downloading' ? 'Downloading' : v.state === 'queued' ? (v.retryAt > Date.now()/1000 ? (/^Trying again at/.test(v.note) ? v.note : 'Trying again soon') : 'Waiting') : v.state === 'paused' ? 'Paused' : v.state === 'done' ? 'Finished' : 'Failed';
 const leftOf = v => v.state === 'downloading' && v.size > 0 && v.speed > 0 ? (v.size - v.done) / v.speed : 0;
 function infoOf(v){
   if (v.state === 'error') return `<span class="bad">${esc(v.err || 'Something went wrong')}</span>`;
@@ -143,7 +143,7 @@ function infoOf(v){
   if (v.state === 'done' && v.verify === 'ok') out.push('<span class="good">Checksum OK</span>');
   if (v.state === 'done' && v.verify === 'checking') out.push('Checking checksum…');
   if (v.kind === 'torrent' && v.state === 'downloading') out.push(`${v.peers||0} peers${v.seeds ? `, ${v.seeds} seeds` : ''}`);
-  if (v.note && v.state !== 'done') out.push(esc(v.note));
+  if (v.note && (v.state !== 'done' || !v.path)) out.push(esc(v.note));
   if (v.err && v.state !== 'done') out.push(esc(v.err));
   if (v.queue) out.push(`${esc(I18N.t('Queue'))}: <span data-nt dir="auto">${esc(dlQueueName(v.queue))}</span>`);
   if (v.limit > 0 && v.state !== 'done') out.push('Limit ' + bytes(v.limit) + '/s');
@@ -364,9 +364,10 @@ async function eachSel(action, extra, okWord){
   await loadDL();
   if (ids.length > 1 || okWord) toast(bad ? `${ids.length - bad} ${okWord || 'done'}, ${bad} could not be changed` : `${ids.length > 1 ? ids.length + ' ' : ''}${okWord || 'Done'}`, !!bad);
 }
+const canResume = v => v.state === 'paused' || v.state === 'error' || (v.state === 'queued' && v.retryAt > Date.now()/1000); // one that waits for its next try: now
 async function doResume(){
   const s = selectedItems();
-  for (const v of s) { if (v.state === 'error') await api('downloads', {action:'retry', id:v.id}).catch(e => toast(e.message, true)); else if (v.state === 'paused') await api('downloads', {action:'resume', id:v.id}).catch(e => toast(e.message, true)); }
+  for (const v of s) { if (v.state === 'error') await api('downloads', {action:'retry', id:v.id}).catch(e => toast(e.message, true)); else if (canResume(v)) await api('downloads', {action:'resume', id:v.id}).catch(e => toast(e.message, true)); }
   loadDL();
 }
 async function doStop(){
@@ -452,9 +453,10 @@ function rowMenu(x, y){
     {t:'Open', k:'Enter', off: !(one && one.state === 'done'), do: () => openItem(one)},
     {t:'Open folder', off: !(one && one.path), do: () => openItem(one, true)},
     '-',
-    {t:'Resume', off: !any(v => v.state === 'paused' || v.state === 'error'), do: doResume},
-    ...fixesOf(one).filter(f => f.k !== 'folder').map(f => ({t: f.t, do: () => f.run(one)})),
+    {t: one && one.state === 'error' ? 'Try again' : 'Resume', off: !any(canResume), do: doResume},
+    ...fixesOf(one).filter(f => f.k === 'link' || f.k === 'login').map(f => ({t: f.t, do: () => f.run(one)})),
     {t:'Pause', off: !any(v => v.state === 'downloading' || v.state === 'queued'), do: doStop},
+    {t:'Start over…', off: !(one && canStartOver(one)), do: () => startOver(one)},
     '-',
     {t:'Move to top', off: !movable, do: () => eachSel('move', {move:'top'})},
     {t:'Move up', off: !movable, do: () => eachSel('move', {move:'up'})},
@@ -531,13 +533,14 @@ function fixesOf(v){
   if (!v || v.state !== 'error') return [];
   const web = /^(https?|ftp):/i.test(v.url || ''), out = [];
   if ((v.fix === 'login' || v.fix === 'link') && web) out.push({k: 'link', t: 'Paste a new link…', run: relinkBox});
-  if (v.fix === 'login' && web && v.kind !== 'torrent') out.push({k: 'login', t: 'Add a login…', run: (x, done) => dlLogins({host: siteOf(x), done})});
+  if (v.fix === 'login' && web && v.kind !== 'torrent') out.push({k: 'login', t: 'Add a login…', run: (x, done) => dlLogins({id: x.id, host: siteOf(x), done})});
+  if (v.fix === 'restart' && canStartOver(v)) out.push({k: 'restart', t: 'Start over…', run: startOver});
   if (v.fix === 'folder') out.push({k: 'folder', t: 'Change folder…', run: folderBox});
   return out;
 }
 function relinkBox(v, done){
   inputBox({title: 'Paste a new link', text: 'Paste a new link for the same file. What is already downloaded is kept.', placeholder: 'https://…', ok: 'Use this link', done,
-    run: u => dlAct({action:'relink', id: v.id, url: u}, 'Link changed')});
+    run: u => dlAct({action:'relink', id: v.id, url: withScheme(u)}, 'Link changed')});
 }
 // the folder of a download that is not finished; the part already downloaded moves along
 function folderBox(v, done){
@@ -698,6 +701,13 @@ async function redownload(){
   for (const v of s) { try { await api('downloads', {action:'add', url: v.url, force: true, start: true, ...(v.name && v.kind !== 'torrent' ? {name: v.name} : {})}); n++; } catch(e){ toast(e.message, true); } }
   await loadDL(); if (n) toast(n === 1 ? 'Downloading again' : `${n} downloading again`);
 }
+// Start over: the same download from the beginning (for example when the file on the website has changed).
+const canStartOver = v => (v.state === 'error' || v.state === 'paused') && v.done > 0 && v.kind !== 'torrent';
+async function startOver(v, done){
+  const r = await askBox({title:'Start this download over?', text:'The part already downloaded is deleted, and the download begins again from the start.', ok:'Start over'});
+  if (r.ok) await dlAct({action:'startOver', id: v.id}, 'Started over');
+  if (done) done();
+}
 function shortcutsBox(){
   const K = [['Ctrl+N or Insert','Add a download'],['Ctrl+V','Add the link you copied'],['Enter','Open the file (or its progress, when not finished)'],['F2','Rename'],['Alt+Enter','Properties'],['Space','Pause or resume'],['Delete','Delete from the list'],['Shift+Delete','Delete with the file'],['Ctrl+A','Select all'],['↑ ↓ Home End','Move in the list (Shift: select)'],['Ctrl+F','Search'],['F5','Refresh'],['Alt or F10','Menu bar (then arrows, Enter, Escape)'],['Alt+T, D, V, O, H','Open Tasks, Downloads, View, Tools, Help'],['Shift+F10','Menu for the selected downloads'],['Escape','Close a dialog or menu; clear the selection']];
   dlDialog(`<div class="card" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" style="max-width:520px"><h3>Keyboard shortcuts</h3>
@@ -744,10 +754,11 @@ const BAR_MENUS = {
       {t:'Open', k:'Enter', off: !(one && one.state === 'done'), do: () => openItem(one)},
       {t:'Open folder', off: !(one && one.path), do: () => openItem(one, true)},
       '-',
-      {t:'Resume', k:'Space', off: !any(v => v.state === 'paused' || v.state === 'error'), do: doResume},
-      ...fixesOf(one).filter(f => f.k !== 'folder').map(f => ({t: f.t, do: () => f.run(one)})),
+      {t: one && one.state === 'error' ? 'Try again' : 'Resume', k:'Space', off: !any(canResume), do: doResume},
+      ...fixesOf(one).filter(f => f.k === 'link' || f.k === 'login').map(f => ({t: f.t, do: () => f.run(one)})),
       {t:'Pause', k:'Space', off: !any(v => v.state === 'downloading' || v.state === 'queued'), do: doStop},
       {t:'Download again', off: !any(canRedo), do: redownload},
+      {t:'Start over…', off: !(one && canStartOver(one)), do: () => startOver(one)},
       '-',
       {t:'Resume all', off: !DL.items.some(v => v.state === 'paused' || v.state === 'error'), do: () => command('startall')},
       {t:'Pause all', off: !DL.items.some(v => v.state === 'downloading' || v.state === 'queued'), do: () => command('stopall')},
@@ -896,13 +907,20 @@ function addDialog(prefill, err){
   $('#addOk').onclick = () => submitLinks(ta.value);
   $('#addMore').onclick = () => { const v = ta.value; dlOptions(); if ($('#oUrl')) $('#oUrl').value = v; };
 }
+// some lines of a longer text were no links: said, and left in the box
+function badLines(r){
+  const n = (r.added || []).length, b = r.bad.length;
+  return (n ? `${n} added. ` : '') + (b === 1 ? 'This line could not be used.' : `These ${b} lines could not be used.`);
+}
 async function submitLinks(text){
   const links = linksIn(text).map(withScheme);
   if (!links.length) return toast('Paste a link first', true);
   const series = /\[(\d+-\d+(:\d+)?|[a-z]-[a-z])\]/i.test(links[0]); // file[001-050].jpg: many files, added without checking each
   if (links.length > 1 || series || /^magnet:/i.test(links[0])) {
     let r; try { r = await api('downloads', {action:'add', urls: links}); } catch(e){ if ($('#dlDlg')) addDialog(text, e.message); return; }
-    if (r) { await loadDL(); dlClose(); await showAdded(r.added); toast(r.duplicate && !(r.added || []).length ? 'Already in your list' : `${(r.added || []).length} added` + (r.skipped ? `, ${r.skipped} already in your list` : '')); }
+    if (r) { await loadDL(); dlClose(); await showAdded(r.added);
+      if ((r.bad || []).length) return addDialog(r.bad.join('\n'), badLines(r));
+      toast(r.duplicate && !(r.added || []).length ? 'Already in your list' : `${(r.added || []).length} added` + (r.skipped ? `, ${r.skipped} already in your list` : '')); }
     return;
   }
   askHdr = null;
@@ -1040,7 +1058,7 @@ function optionsBody(tab){
   if (tab === 'browser') {
     const x = DL.ext || {browsers: [], minMB: 5, enabled: true}, bs = x.browsers || [];
     return orow('Take over downloads from the browser', `Big downloads in Chrome, Edge, Brave or Firefox go to ${esc(APP.name)} once the extension is connected. If ${esc(APP.name)} is not running, the browser downloads as usual.`, tog('id="extOn"', x.enabled, 'Take over browser downloads'))
-      + orow('Only files bigger than', 'Smaller files are quicker to leave with the browser.', `<select class="sel" id="extMin">${[0,1,5,10,25,50,100].map(n => `<option value="${n}"${x.minMB === n ? ' selected' : ''}>${n ? n + ' MB' : 'Everything'}</option>`).join('')}</select>`)
+      + orow('Only files bigger than', 'Smaller files are quicker to leave with the browser.', `<select class="sel" id="extMin">${[0,1,5,10,25,50,100].map(n => `<option value="${n}"${x.minMB === n ? ' selected' : ''}>${n ? '\u200e' + n + ' MB' : 'Everything'}</option>`).join('')}</select>`)
       + orow('Ask before a browser download starts', `Shows the “New download” box first, so a wrong click does not start a download. You can change the name and folder there.`, tog('id="extAsk"', x.ask !== false, 'Ask before a browser download starts'))
       + orow('Connected browsers', bs.length ? '' : 'None yet.', `<button class="btn pri" id="extCode">Connect a browser…</button>`)
       + bs.map(b => orow(esc(b.name || 'Browser'), `Connected ${when(b.created)}${b.lastSeen ? ' · last used ' + when(b.lastSeen) : ''}<br>${b.outdated ? '<b>A newer extension is available.</b>' : b.stale ? 'Not used for a while.' : `Extension ${esc(b.ver)}`}`, `<div class="row">${b.outdated ? '<button class="btn pri" data-act="extUpdate">Get the new extension</button>' : ''}<button class="btn" data-extrm="${esc(b.id)}">Disconnect</button></div>`)).join('');

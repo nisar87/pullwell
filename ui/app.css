@@ -317,7 +317,7 @@ html[dir=rtl] input, html[dir=rtl] textarea, html[dir=rtl] select { unicode-bidi
 html[dir=rtl] code,html[dir=rtl] #pgBig{direction:ltr;unicode-bidi:isolate}
 html[dir=rtl] :is(#pgRate b,.pggrid .v,.sb b,.transfer-summary small,.st .pt){unicode-bidi:plaintext}
 html[dir=rtl] :is(.pggrid .v,.file-copy .tx){text-align:right}
-html[dir=rtl] #oDir{direction:ltr;text-align:right}
+html[dir=rtl] :is(#oDir,#addUrl,#gUrl,#pLink,#ibVal,#pxAddr,#lgHost){direction:ltr;text-align:right}
 html[dir=rtl] :is(#addUrl,#dlFolder,#tpDir,#oUrl,#oDir,#oMir,#dlDir,#dlAfterCmd,#pxAddr,#gUrl,#pLink,#pM,#ibVal,#lgHost,.fc,.fs,.fd):not(:placeholder-shown){direction:ltr;text-align:right}
 /* translated labels are longer than the English ones: the toolbar drops its labels earlier */
 @container app (max-width:1360px){ html:not([lang=en]) .tb .tbtn.quiet:not([data-tb=opts],[data-tb=queues]) span{display:none} html:not([lang=en]) .tb .tbtn.quiet{padding:0 8px} }
@@ -616,6 +616,7 @@ tr:not(.run) .st .pb i{will-change:auto}
 
 /* ---------- Pullwell Flow: final polish (static, no running cost) ---------- */
 table.dl tbody tr:not(.run):not(.cur):not(.sel):hover td:first-child{box-shadow:inset 2px 0 0 var(--accent-line)}
+html[dir=rtl] table.dl tbody tr:not(.run):not(.cur):not(.sel):hover td:first-child{box-shadow:inset -2px 0 0 var(--accent-line)}
 .tbtn.pri{transition:box-shadow var(--motion-normal) var(--ease),background-color var(--motion-fast)}
 .tbtn.pri:hover{box-shadow:0 0 18px var(--accent-soft),var(--shadow-1)}
 .prog .hero{background:radial-gradient(70% 140% at 10% 100%,var(--hero-glow),transparent 70%)}

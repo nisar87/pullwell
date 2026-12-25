@@ -177,7 +177,11 @@ func (m *dlManager) rotateMirror(e *dlEntry, why string) bool {
 	next := e.Mirrors[0]
 	e.Mirrors = append(append([]string{}, e.Mirrors[1:]...), e.URL)
 	m.elog(e, "%s: switching to the mirror %s", why, dlHostOf(next))
+	e.Header = dlBindLogin(e.URL, e.Header) // (saved by an older version) the login stays with the address it was given for
 	e.URL = next
+	if e.SavedAuth { // each address has its own saved login
+		e.useSavedLogin()
+	}
 	e.mirrorTries++
 	e.Retries, e.RetryAt, e.Err, e.Detail = 0, 0, "", ""
 	e.State, e.Note = "queued", "Trying another address"
@@ -192,7 +196,7 @@ func dlCleanMirrors(in []string, self string) ([]string, error) {
 		if s == "" {
 			continue
 		}
-		l, err := dlCleanURL(s)
+		l, err := dlCleanFileURL(s)
 		if err != nil {
 			return nil, err
 		}
@@ -224,7 +228,7 @@ func (m *dlManager) setMirrors(id string, urls []string) error {
 
 // relink gives a download a new address (the old one expired) and keeps what was already downloaded.
 func (m *dlManager) relink(id, link string, hdr map[string]string) error {
-	l, err := dlCleanURL(link)
+	l, err := dlCleanFileURL(link)
 	if err != nil {
 		return err
 	}
@@ -235,6 +239,7 @@ func (m *dlManager) relink(id, link string, hdr map[string]string) error {
 			h[k] = v
 		}
 		h["Authorization"] = auth
+		delete(h, authScopeKey)
 		hdr = h
 	}
 	m.mu.Lock()
@@ -250,11 +255,19 @@ func (m *dlManager) relink(id, link string, hdr map[string]string) error {
 		return errors.New("Pause the download first, then change its link.")
 	}
 	m.elog(e, "Link changed to %s", dlHostOf(l))
+	if hdr != nil {
+		e.Header = dlBindLogin(l, dlCleanHeader(hdr))
+	} else {
+		e.Header = dlBindLogin(e.URL, e.Header) // the old cookies and login stay with the old address
+	}
 	e.URL = l
 	if hdr != nil {
-		e.Header = dlCleanHeader(hdr)
+		e.SavedAuth = false
 	}
-	e.Retries, e.RetryAt, e.Err, e.Detail = 0, 0, "", ""
+	e.dropForeignLogins()
+	e.useSavedLogin()
+	e.freshTries()
+	e.Err, e.Detail = "", ""
 	if e.State == "error" {
 		e.State = "queued"
 	}
@@ -400,6 +413,8 @@ type dlExportItem struct {
 	Mirrors  []string `json:"mirrors,omitempty"`
 	Hash     string   `json:"hash,omitempty"`
 	Finished bool     `json:"finished,omitempty"`
+	At       int64    `json:"finishedAt,omitempty"`
+	Size     int64    `json:"size,omitempty"` // of a finished file
 }
 
 type dlExportFile struct {
@@ -418,6 +433,9 @@ func (m *dlManager) exportList() dlExportFile {
 		it := dlExportItem{URL: e.URL, Name: e.Name, Queue: e.Queue, Mirrors: e.Mirrors, Hash: e.Hash, Finished: e.State == "done"}
 		if e.Dir != "" {
 			it.Dir = e.Dir
+		}
+		if it.Finished {
+			it.At, it.Size = e.Finished, max(e.Size, 0)
 		}
 		f.Items = append(f.Items, it)
 	}
@@ -680,13 +698,17 @@ func (m *dlManager) importItems(items []dlExportItem, queues []dlQueue) (map[str
 		if it.Dir != "" {
 			a.Dir = it.Dir
 		}
-		if it.Finished { // a finished entry is only kept if the file is not there yet: add it again, paused
+		if it.Finished { // it stays a finished one: nothing is fetched
 			f := false
 			a.Start = &f
 		}
-		if _, err := m.add(a); err != nil {
+		n, err := m.add(a)
+		if err != nil {
 			skipped++
 			continue
+		}
+		if it.Finished {
+			m.setFinished(n.ID, it)
 		}
 		added++
 	}
@@ -696,13 +718,41 @@ func (m *dlManager) importItems(items []dlExportItem, queues []dlQueue) (map[str
 	return map[string]any{"imported": added, "skipped": skipped, "items": m.views(), "config": m.config()}, nil
 }
 
+// setFinished makes a download that was just added from a list a finished one. The file is linked to it only when a file
+// with that name and size is in the folder: "Delete file" must never touch another one.
+func (m *dlManager) setFinished(id string, it dlExportItem) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e := m.find(id)
+	if e == nil {
+		return
+	}
+	e.State, e.Header, e.Finished = "done", nil, e.Added
+	if it.At > 0 && it.At <= e.Added {
+		e.Finished = it.At
+	}
+	if it.Size > 0 {
+		e.Size, e.Done = it.Size, it.Size
+	}
+	p := filepath.Join(m.dirOf(e, e.Name), e.Name)
+	fi, err := os.Stat(p)
+	switch {
+	case os.IsNotExist(err):
+		e.Note = "The file is not in the download folder"
+	case err == nil && fi.Mode().IsRegular() && it.Size > 0 && fi.Size() == it.Size && e.Kind != "torrent":
+		e.Path = p
+	}
+	m.dirty = true
+}
+
 // startQueue sets every paused or waiting download of a queue running ("" = the main queue).
 func (m *dlManager) startQueue(id string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, e := range m.items {
 		if e.Queue == id && (e.State == "paused" || e.State == "error") && !e.running {
-			e.State, e.Err, e.Retries, e.RetryAt = "queued", "", 0, 0
+			e.State, e.Err = "queued", ""
+			e.freshTries()
 			e.useSavedLogin()
 		}
 	}
@@ -876,6 +926,16 @@ func (m *dlManager) setDir(id, dir string) (restarts bool, err error) {
 			return nil, errors.New("Pause the download first, then change its folder.")
 		case e.moving:
 			return nil, errDlMoving
+		case e.Path != "":
+			side := dlUnfinishedFiles(e.Path)
+			if e.Kind == "torrent" {
+				side = []string{e.Path}
+			}
+			for _, p := range side { // copying a folder into itself would never end
+				if dlInside(dir, p) {
+					return nil, errors.New("This folder is inside the download's own folder. Choose another folder.")
+				}
+			}
 		}
 		return e, nil
 	}
@@ -911,7 +971,7 @@ func (m *dlManager) setDir(id, dir string) (restarts bool, err error) {
 			for _, p := range have { // notes about a part that is gone
 				_ = os.RemoveAll(p)
 			}
-			e.Path, e.Done, e.prog = "", 0, dlProgress{} // the place and the name are chosen again when it starts
+			e.Path, e.Done, e.Mark, e.prog = "", 0, 0, dlProgress{} // the place and the name are chosen again when it starts
 		} else {
 			to := dlUniquePath(dir, filepath.Base(e.Path), m.pathTaken(e))
 			if err := m.moveUnfinished(e, have, to); err != nil {
@@ -925,13 +985,39 @@ func (m *dlManager) setDir(id, dir string) (restarts bool, err error) {
 	if restarts {
 		m.elog(e, "The part already downloaded was not found, so it starts from the beginning")
 	}
-	e.Retries, e.RetryAt, e.Err, e.Detail = 0, 0, "", ""
+	e.freshTries()
+	e.Err, e.Detail = "", ""
 	if e.State == "error" {
 		e.State = "queued"
 		e.useSavedLogin()
 	}
 	m.dirty = true
 	return restarts, nil
+}
+
+// dlInside says whether dir is the folder p or somewhere inside it, also through links and other spellings.
+func dlInside(dir, p string) bool {
+	want, err := os.Stat(p)
+	for d := filepath.Clean(dir); ; d = filepath.Dir(d) {
+		if d == filepath.Clean(p) {
+			return true
+		}
+		if fi, e := os.Stat(d); err == nil && e == nil && os.SameFile(fi, want) {
+			return true
+		}
+		if filepath.Dir(d) == d {
+			break
+		}
+	}
+	// a link further up: compare the real place of the nearest folder that is there
+	real, e1 := filepath.EvalSymlinks(p)
+	for d := filepath.Clean(dir); e1 == nil && filepath.Dir(d) != d; d = filepath.Dir(d) {
+		if r, e2 := filepath.EvalSymlinks(d); e2 == nil {
+			rel, e3 := filepath.Rel(real, r)
+			return e3 == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+		}
+	}
+	return false
 }
 
 // dlTryDir makes a folder when needed and checks that a file can be written there.

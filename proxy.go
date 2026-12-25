@@ -61,24 +61,24 @@ func proxyConfig() proxySetting {
 func parseProxyAddr(s string) (*url.URL, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return nil, errors.New("type the proxy as host:port, for example 10.0.0.1:8080")
+		return nil, errors.New("Type the proxy as host:port, for example 10.0.0.1:8080")
 	}
 	if !strings.Contains(s, "://") {
 		s = "http://" + s
 	}
 	u, err := url.Parse(s)
 	if err != nil || u.Hostname() == "" {
-		return nil, errors.New("that is not a proxy address; type host:port, for example 10.0.0.1:8080")
+		return nil, errors.New("That is not a proxy address. Type host:port, for example 10.0.0.1:8080")
 	}
 	switch u.Scheme {
 	case "http", "https", "socks5", "socks5h":
 	case "socks":
 		u.Scheme = "socks5"
 	default:
-		return nil, fmt.Errorf("proxies of the kind %q are not supported (use http or socks5)", u.Scheme)
+		return nil, fmt.Errorf("Proxies of the kind %q are not supported. Use http or socks5.", u.Scheme)
 	}
 	if u.Port() == "" {
-		return nil, errors.New("the proxy needs a port, for example 10.0.0.1:8080")
+		return nil, errors.New("The proxy needs a port, for example 10.0.0.1:8080")
 	}
 	u.Path, u.RawQuery, u.Fragment = "", "", ""
 	return u, nil
@@ -202,11 +202,11 @@ func testProxy() error {
 	req, _ := http.NewRequestWithContext(ctx, "HEAD", "https://github.com/", nil)
 	resp, err := (&http.Client{Transport: tr}).Do(req)
 	if err != nil {
-		return fmt.Errorf("could not reach github.com: %v", err)
+		return fmt.Errorf("Could not reach github.com: %v", err)
 	}
 	resp.Body.Close()
 	if resp.StatusCode == http.StatusProxyAuthRequired {
-		return errors.New("the proxy asks for a user name and password; type it as http://user:password@host:port")
+		return errors.New("The proxy asks for a user name and password. Type it as http://user:password@host:port")
 	}
 	return nil
 }

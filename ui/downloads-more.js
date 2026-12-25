@@ -40,7 +40,9 @@ function dlOptions(){
     const lim = dlLimitInput($('#oLim').value); if (lim === null) return toast('Type the speed limit as a number of KB/s, or leave it empty', true);
     if (lim) body.limit = lim;
     const r = await dlAct(body, start ? 'Download started' : 'Added');
-    if (r) { dlClose(); showAdded(r.added); }
+    if (!r) return;
+    if ((r.bad || []).length) { $('#oUrl').value = r.bad.join('\n'); showAdded(r.added); return toast(badLines(r), true); } // the rest stays to be corrected
+    dlClose(); showAdded(r.added);
   };
   $('#oGo').onclick = () => go1(true); $('#oLater').onclick = () => go1(false);
   setTimeout(() => $('#oUrl') && $('#oUrl').focus(), 30);
@@ -57,6 +59,7 @@ function dlGrab(){
   $('#dlCancel').onclick = dlClose;
   $('#gFind').onclick = async () => {
     const u = $('#gUrl').value.trim(); if (!u) return;
+    dlGrabbed = []; $('#gAdd').disabled = true; $('#gAdd').textContent = 'Download selected';
     $('#gOut').innerHTML = '<div class="hint2">Looking…</div>';
     try {
       const r = await api('downloads', {action:'grab', url: u, types: DL_TYPES[$('#gType').value]});
@@ -239,8 +242,8 @@ function dlLimitInput(text){
 }
 
 /* ----- saved logins: one user name and password per website ----- */
-// host: the website a failed download needs a login for; done: what happens after that (closing, when nothing is given)
-async function dlLogins({back, host: want = '', done = () => back ? showOptions(back) : dlClose()} = {}){
+// host, id: the website a failed download needs a login for, and that download (the login replaces the one it has); done: what happens after that (closing, when nothing is given)
+async function dlLogins({back, id = '', host: want = '', done = () => back ? showOptions(back) : dlClose()} = {}){
   let list = [];
   try { list = (await api('downloads', {action:'loginList'})).logins || []; } catch(e){ return toast(e.message || 'That did not work', true); }
   const draw = () => {
@@ -258,7 +261,7 @@ async function dlLogins({back, host: want = '', done = () => back ? showOptions(
     $('#lgSave').onclick = async () => {
       const host = $('#lgHost').value.trim(), user = $('#lgUser').value, pass = $('#lgPass').value;
       if (!host || !user) return toast('Type the website and the user name', true);
-      try { list = (await api('downloads', {action:'loginSet', host, user, pass})).logins || []; toast('Login saved'); want ? done() : draw(); } catch(e){ toast(e.message || 'That did not work', true); }
+      try { list = (await api('downloads', {action:'loginSet', id, host, user, pass})).logins || []; toast('Login saved'); want ? done() : draw(); } catch(e){ toast(e.message || 'That did not work', true); }
     };
     $$('[data-lg="del"]').forEach(b => b.onclick = async () => {
       const l = list[+b.dataset.i];

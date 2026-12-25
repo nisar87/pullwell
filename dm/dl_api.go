@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -46,7 +47,8 @@ func registerDownloadRoutes(mux *http.ServeMux) {
 		}
 		if r.Method == http.MethodPost {
 			var in dlReq
-			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in) != nil {
+			// a .torrent file of 10 MB (in base64) and a list of 2000 downloads must fit
+			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 24<<20)).Decode(&in) != nil {
 				writeErr(w, 400, "bad request")
 				return
 			}
@@ -100,6 +102,17 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 		var expanded []string
 		var metaAdded []*dlItem
 		metaSkipped := 0
+		bad := []string{} // the lines that could not be used, as they were given
+		var first error   // why the first of them
+		from := map[string]string{}
+		miss := func(line string, err error) {
+			if first == nil {
+				first = err
+			}
+			if !slices.Contains(bad, line) {
+				bad = append(bad, line)
+			}
+		}
 		for _, u := range urls {
 			if in.Torrent != "" || strings.HasPrefix(strings.ToLower(strings.TrimSpace(u)), "magnet:") {
 				expanded = append(expanded, strings.TrimSpace(u))
@@ -113,6 +126,7 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 					if len(urls) == 1 {
 						return nil, err
 					}
+					miss(u, err)
 					continue
 				}
 				metaAdded, metaSkipped = append(metaAdded, its...), metaSkipped+sk
@@ -120,7 +134,14 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 			}
 			list, err := dlExpand(strings.TrimSpace(u))
 			if err != nil {
-				return nil, err
+				if len(urls) == 1 {
+					return nil, err
+				}
+				miss(u, err)
+				continue
+			}
+			for _, l := range list {
+				from[l] = u
 			}
 			expanded = append(expanded, list...)
 		}
@@ -140,25 +161,29 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 			if err != nil {
 				if errors.Is(err, errDlDuplicate) {
 					skipped++
-					if len(urls) == 1 {
+					if len(urls) == 1 && first == nil && len(added) == 0 {
 						return map[string]any{"duplicate": true, "items": m.views(), "config": m.config()}, nil
 					}
 					continue
 				}
-				if len(urls) == 1 {
+				if len(urls) == 1 && first == nil && len(added) == 0 {
 					return nil, err
 				}
+				if from[u] != "" {
+					u = from[u]
+				}
+				miss(u, err)
 				continue
 			}
 			added = append(added, it)
 		}
 		if len(added) == 0 && skipped > 0 {
-			return map[string]any{"duplicate": true, "skipped": skipped, "items": m.views(), "config": m.config()}, nil
+			return map[string]any{"duplicate": true, "skipped": skipped, "bad": bad, "items": m.views(), "config": m.config()}, nil
 		}
 		if len(added) == 0 {
 			return nil, errors.New("None of these links can be downloaded.")
 		}
-		return map[string]any{"added": added, "skipped": skipped, "items": m.views(), "config": m.config()}, nil
+		return map[string]any{"added": added, "skipped": skipped, "bad": bad, "items": m.views(), "config": m.config()}, nil
 	case "torrentInfo":
 		return m.torrentPreview(in.Torrent)
 	case "files":
@@ -171,6 +196,8 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 		return nil, m.resume(in.ID)
 	case "retry":
 		return nil, m.resume(in.ID)
+	case "startOver":
+		return nil, m.startOver(in.ID)
 	case "remove":
 		return nil, m.remove(in.ID, in.DeleteFiles)
 	case "clear":
@@ -193,6 +220,11 @@ func (m *dlManager) handle(in dlReq) (map[string]any, error) {
 	case "loginSet":
 		if err := savedLogins.set(in.Host, in.User, in.Pass); err != nil {
 			return nil, err
+		}
+		if in.ID != "" { // saved from that download's own "Add a login…"
+			if err := m.replaceLogin(in.ID, in.Host); err != nil {
+				return nil, err
+			}
 		}
 		return map[string]any{"logins": savedLogins.list()}, nil
 	case "loginRemove":
@@ -326,8 +358,9 @@ func (m *dlManager) probe(link string, hdr map[string]string, height int) (map[s
 			h = map[string]string{}
 		}
 		h["Authorization"] = auth
+		delete(h, authScopeKey)
 	}
-	h = dlWithSavedLogin(link, h)
+	h = dlBindLogin(link, dlWithSavedLogin(link, h))
 	for _, l := range lines {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		if dlIsFTP(link) {

@@ -218,14 +218,12 @@ func Enabled() bool { return enabledFlag.get() }
 
 // LoadSwitch reads the saved on/off choice and, when it is on, starts the manager. Without a saved choice: off.
 func LoadSwitch() {
-	b, err := os.ReadFile(switchFile())
-	if err != nil {
-		return
-	}
 	var s struct {
 		On bool `json:"on"`
 	}
-	if json.Unmarshal(b, &s) == nil && s.On {
+	st := SafeLoad(switchFile(), func(b []byte) error { return json.Unmarshal(b, &s) })
+	safeLoadLog(switchFile(), st)
+	if s.On {
 		start()
 	}
 }
@@ -241,11 +239,8 @@ func SetEnabled(on bool) error {
 	} else {
 		stop()
 	}
-	if err := os.MkdirAll(filepath.Dir(switchFile()), 0o755); err != nil {
-		return err
-	}
 	b, _ := json.Marshal(map[string]bool{"on": on})
-	return os.WriteFile(switchFile(), b, 0o600)
+	return SafeWrite(switchFile(), b, 0o600)
 }
 
 func start() {
