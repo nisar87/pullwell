@@ -735,3 +735,5 @@
 808|Started over
 809|pause the download first, then start it over
 810|the unfinished file is in use by another program: try again in a moment
+811|Trying again at {0}
+812|{0} Pullwell kept trying for 24 hours and stopped. Press Resume to try again.

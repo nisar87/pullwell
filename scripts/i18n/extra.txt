@@ -81,3 +81,5 @@ The website does not let this download continue right now. The part you have is 
 Started over
 pause the download first, then start it over
 the unfinished file is in use by another program: try again in a moment
+Trying again at {0}
+{0} Pullwell kept trying for 24 hours and stopped. Press Resume to try again.

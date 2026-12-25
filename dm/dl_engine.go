@@ -319,16 +319,23 @@ func dlTypeOf(r *http.Response) string {
 	return strings.ToLower(strings.TrimSpace(strings.SplitN(r.Header.Get("Content-Type"), ";", 2)[0]))
 }
 
+// dlRetryAfter reads how long the server asks to wait (seconds or a date), an hour at most.
 func dlRetryAfter(r *http.Response) time.Duration {
-	if v := r.Header.Get("Retry-After"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
-			if n > 60 {
-				n = 60
-			}
-			return time.Duration(n) * time.Second
+	v := strings.TrimSpace(r.Header.Get("Retry-After"))
+	n, err := strconv.ParseInt(v, 10, 64)
+	d := time.Duration(min(max(n, 0), 3600)) * time.Second
+	if err != nil && !errors.Is(err, strconv.ErrRange) {
+		at, err := http.ParseTime(v)
+		if err != nil {
+			return 0
 		}
+		now := time.Now()
+		if t, err := http.ParseTime(r.Header.Get("Date")); err == nil { // the server's own clock, if it tells
+			now = t
+		}
+		d = at.Sub(now)
 	}
-	return 0
+	return min(max(d, 0), time.Hour)
 }
 
 // ---- state kept on disk --------------------------------------------------------------------------------------------
@@ -1150,6 +1157,13 @@ func (t *dlTask) worker(r *dlRun) {
 				if wait == 0 {
 					wait = 2 * time.Second
 				}
+				if wait > dlLongWait {
+					if t.idleSoon() { // nothing else is coming in: give the place to another download and come back later
+						t.fail(err)
+						return
+					}
+					wait = time.Millisecond // it has waited there
+				}
 			}
 		}
 		t.mu.Lock()
@@ -1161,7 +1175,7 @@ func (t *dlTask) worker(r *dlRun) {
 		}
 		t.mu.Unlock()
 		if failed >= dlMaxFails {
-			t.fail(fmt.Errorf("part of the file could not be downloaded: %s", dlFmtErr(err)))
+			t.fail(dlPartErr{err})
 			return
 		}
 		if wait == 0 {
@@ -1467,7 +1481,7 @@ func (t *dlTask) runStream() error {
 		}
 		last = err
 		var he dlHTTPErr
-		if errors.As(err, &he) && (he.Code == 404 || he.Code == 410 || he.Code == 401) || errors.Is(err, errDlExpired) {
+		if errors.As(err, &he) && (he.Code == 404 || he.Code == 410 || he.Code == 401) || errors.Is(err, errDlExpired) || he.Retry > dlLongWait {
 			return err
 		}
 		select {

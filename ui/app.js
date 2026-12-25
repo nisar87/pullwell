@@ -135,7 +135,7 @@ const paintDL = () => render(); // downloads-more.js calls this name
 // what the small coloured icon says: the file type (MP4, ZIP ...), or a short word for torrents and streams
 const extOf = v => { if (v.kind === 'torrent') return 'TOR'; const m = /\.([a-z0-9]{1,4})$/i.exec(v.name || ''); return m ? m[1].toUpperCase() : (v.category || 'Other').slice(0, 3).toUpperCase(); };
 const pctOf = v => v.state === 'done' ? 100 : v.size > 0 ? Math.min(100, v.done / v.size * 100) : 0;
-const dlStateText = v => v.state === 'downloading' ? 'Downloading' : v.state === 'queued' ? (v.retryAt > Date.now()/1000 ? 'Trying again soon' : 'Waiting') : v.state === 'paused' ? 'Paused' : v.state === 'done' ? 'Complete' : 'Error';
+const dlStateText = v => v.state === 'downloading' ? 'Downloading' : v.state === 'queued' ? (v.retryAt > Date.now()/1000 ? (/^Trying again at/.test(v.note) ? v.note : 'Trying again soon') : 'Waiting') : v.state === 'paused' ? 'Paused' : v.state === 'done' ? 'Complete' : 'Error';
 function dlLineShare(v){ const tot = {}; Object.entries(v.bytes || {}).forEach(([k,b]) => tot[k] = (tot[k]||0) + b); const sum = Object.values(tot).reduce((a,b) => a+b, 0); return {tot, sum}; }
 const leftOf = v => v.state === 'downloading' && v.size > 0 && v.speed > 0 ? (v.size - v.done) / v.speed : 0;
 function infoOf(v){
@@ -358,9 +358,10 @@ async function eachSel(action, extra, okWord){
   await loadDL();
   if (ids.length > 1 || okWord) toast(bad ? `${ids.length - bad} ${okWord || 'done'}, ${bad} could not be changed` : `${ids.length > 1 ? ids.length + ' ' : ''}${okWord || 'Done'}`, !!bad);
 }
+const canResume = v => v.state === 'paused' || v.state === 'error' || (v.state === 'queued' && v.retryAt > Date.now()/1000); // one that waits for its next try: now
 async function doResume(){
   const s = selectedItems();
-  for (const v of s) { if (v.state === 'error') await api('downloads', {action:'retry', id:v.id}).catch(e => toast(e.message, true)); else if (v.state === 'paused') await api('downloads', {action:'resume', id:v.id}).catch(e => toast(e.message, true)); }
+  for (const v of s) { if (v.state === 'error') await api('downloads', {action:'retry', id:v.id}).catch(e => toast(e.message, true)); else if (canResume(v)) await api('downloads', {action:'resume', id:v.id}).catch(e => toast(e.message, true)); }
   loadDL();
 }
 async function doStop(){
@@ -445,7 +446,7 @@ function rowMenu(x, y){
     {t:'Open', k:'Enter', off: !(one && one.state === 'done'), do: () => openItem(one)},
     {t:'Open folder', off: !(one && one.path), do: () => openItem(one, true)},
     '-',
-    {t:'Resume', off: !any(v => v.state === 'paused' || v.state === 'error'), do: doResume},
+    {t:'Resume', off: !any(canResume), do: doResume},
     {t:'Pause', off: !any(v => v.state === 'downloading' || v.state === 'queued'), do: doStop},
     {t:'Start over…', off: !(one && canStartOver(one)), do: () => startOver(one)},
     '-',
@@ -713,7 +714,7 @@ const BAR_MENUS = {
       {t:'Open', k:'Enter', off: !(one && one.state === 'done'), do: () => openItem(one)},
       {t:'Open folder', off: !(one && one.path), do: () => openItem(one, true)},
       '-',
-      {t:'Resume', k:'Space', off: !any(v => v.state === 'paused' || v.state === 'error'), do: doResume},
+      {t:'Resume', k:'Space', off: !any(canResume), do: doResume},
       {t:'Pause', k:'Space', off: !any(v => v.state === 'downloading' || v.state === 'queued'), do: doStop},
       {t:'Download again', off: !any(canRedo), do: redownload},
       {t:'Start over…', off: !(one && canStartOver(one)), do: () => startOver(one)},

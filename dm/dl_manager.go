@@ -71,6 +71,8 @@ type dlItem struct {
 	Added    int64             `json:"added"`
 	Finished int64             `json:"finished"`
 	Retries  int               `json:"retries"`
+	Mark     int64             `json:"mark,omitempty"`   // how much there was when the tries were last counted from the start
+	Waited   int64             `json:"waited,omitempty"` // seconds of trying again since then
 	RetryAt  int64             `json:"retryAt"`
 	Bytes    map[string]int64  `json:"bytes"`   // how much each line carried
 	Limit    float64           `json:"limit"`   // bytes/s for this download, 0 = none
@@ -100,6 +102,7 @@ type dlEntry struct {
 	wantHold    bool
 	running     bool
 	mirrorTries int
+	started     time.Time // the present run
 	prog        dlProgress
 	doneCh      chan struct{}
 }
@@ -350,6 +353,9 @@ func dlLoadedEntry(it dlItem) *dlEntry {
 		e.State = "error"
 	}
 	e.RetryAt = 0
+	if e.State == "queued" {
+		e.Retries = 0
+	}
 	return e
 }
 
@@ -813,6 +819,7 @@ func (m *dlManager) startLocked(e *dlEntry) {
 	e.cancel, e.running, e.wantPause, e.wantHold = cancel, true, false, false
 	e.State, e.Err, e.Note = "downloading", "", ""
 	e.doneCh = make(chan struct{})
+	e.started = time.Now()
 	var t dlRunner
 	if e.Kind == "torrent" {
 		m.elog(e, "Started")
@@ -875,6 +882,9 @@ func (m *dlManager) finishRun(e *dlEntry, t dlRunner, err error) {
 	e.prog = pr
 	e.Done = pr.Done
 	e.NoResume = pr.NoResume
+	if err != nil {
+		e.countProgress()
+	}
 	if e.Bytes == nil {
 		e.Bytes = map[string]int64{}
 	}
@@ -928,27 +938,32 @@ func (m *dlManager) finishRun(e *dlEntry, t dlRunner, err error) {
 		msg, retry := dlFriendly(err)
 		e.Err, e.Detail, e.Note = msg, dlFmtErr(err), ""
 		class := dlErrClass(err)
-		evt(e, "problem at %d%%: %s (retry %d, will try again: %v)", pctOf(e.Done, e.Size), class, e.Retries, retry)
-		hCount("download.problem." + class)
-		m.elog(e, "Problem: %s", msg)
+		if e.Retries <= dlMaxRetries || e.Retries%12 == 0 || !retry { // a long outage: about one line an hour
+			evt(e, "problem at %d%%: %s (retry %d, will try again: %v)", pctOf(e.Done, e.Size), class, e.Retries, retry)
+			hCount("download.problem." + class)
+			m.elog(e, "Problem: %s", msg)
+		}
 		var he dlHTTPErr
 		sourceErr := errors.As(err, &he) || retry || errors.Is(err, errDlExpired) || errors.Is(err, errDlChanged) || errors.Is(err, errDlNoRange)
 		if sourceErr && (!retry || e.Retries >= 1) && m.rotateMirror(e, msg) {
 			return
 		}
-		if !retry || e.Retries >= 6 {
+		wait, gaveUp := e.nextTry(err, pr.Done > 0)
+		again := retry && wait > 0
+		if !again || e.Retries == dlMaxRetries { // once when it does not work for some minutes, and when it stops
 			name := e.Name
 			goSafe("notify", func() { hNotify("Download needs attention", name) })
 		}
-		if retry && e.Retries < 6 {
+		if again {
 			e.Retries++
+			e.Waited += int64(wait / time.Second)
 			e.State = "queued"
-			e.RetryAt = time.Now().Add(time.Duration(5<<uint(e.Retries-1)) * time.Second).Unix()
-			e.Note = "Trying again soon"
-		} else if retry && e.Retries >= 6 {
-			e.State = "error"
-			hNote("bad", "Download failed: %s (%s)", e.Name, msg)
+			e.RetryAt = time.Now().Add(wait).Unix()
+			e.Note = dlRetryNote(e.RetryAt, time.Now())
 		} else {
+			if retry && gaveUp {
+				e.Err = msg + " " + hName() + " kept trying for 24 hours and stopped. Press Resume to try again."
+			}
 			e.State = "error"
 			hNote("bad", "Download failed: %s (%s)", e.Name, msg)
 		}
@@ -1001,18 +1016,18 @@ func dlFriendly(err error) (string, bool) {
 		return s, false
 	}
 	low := strings.ToLower(s)
-	switch {
-	case strings.Contains(low, "no such host"), strings.Contains(low, "server misbehaving") && strings.Contains(low, "lookup"):
+	switch net := dlNetClass(err); {
+	case net == "dns":
 		return "The website address could not be found. Check the link, or your DNS.", true
-	case strings.Contains(low, "connection refused"):
+	case net == "refused":
 		return "The website refused the connection.", true
 	case strings.Contains(low, "certificate"), strings.Contains(low, "x509"):
 		return "The website's security certificate is not trusted, so " + hName() + " stopped. Open the link in your browser to see why.", false
-	case strings.Contains(low, "timeout"), strings.Contains(low, "deadline exceeded"), strings.Contains(low, "stopped sending"):
+	case net == "timeout":
 		return "The website did not answer in time.", true
-	case strings.Contains(low, "connection reset"), strings.Contains(low, "unexpected eof"), strings.Contains(low, "broken pipe"):
+	case net == "reset":
 		return "The connection was cut by the website or the network.", true
-	case strings.Contains(low, "network is unreachable"), strings.Contains(low, "no route"):
+	case net == "unreachable":
 		return "The connection is not reaching the internet.", true
 	}
 	return "The download could not continue.", true
@@ -1072,7 +1087,9 @@ func (m *dlManager) loop() {
 		}
 		for _, e := range m.items {
 			if e.State == "queued" && !e.running {
-				queued++
+				if e.RetryAt <= unix || e.Waited <= dlStuckAfter { // one that keeps failing does not keep the PC on
+					queued++
+				}
 				switch {
 				case hold != "":
 					e.Note = m.holdTextForLocked(hold)
@@ -1081,7 +1098,7 @@ func (m *dlManager) loop() {
 				case e.StartAt > unix:
 					e.Note = "Starts at " + time.Unix(e.StartAt, 0).Format("15:04")
 				case e.RetryAt > unix:
-					e.Note = "Trying again soon"
+					e.Note = dlRetryNote(e.RetryAt, now)
 				default:
 					e.Note = ""
 				}
@@ -1306,11 +1323,14 @@ func (m *dlManager) resume(id string) error {
 		return errors.New("download not found")
 	}
 	if e.State == "paused" || e.State == "error" {
-		e.State, e.Err, e.Retries, e.RetryAt = "queued", "", 0, 0
+		e.State, e.Err = "queued", ""
+		e.freshTries()
 		if e.running { // a pause is still finishing: it will start from the loop
 			e.State = "paused"
 			return errors.New("still pausing, try again in a second")
 		}
+	} else if e.State == "queued" && e.RetryAt > 0 { // waiting for its next try: now
+		e.freshTries()
 	}
 	m.dirty = true
 	return nil

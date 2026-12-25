@@ -706,7 +706,8 @@ func (m *dlManager) startQueue(id string) {
 	defer m.mu.Unlock()
 	for _, e := range m.items {
 		if e.Queue == id && (e.State == "paused" || e.State == "error") && !e.running {
-			e.State, e.Err, e.Retries, e.RetryAt = "queued", "", 0, 0
+			e.State, e.Err = "queued", ""
+			e.freshTries()
 		}
 	}
 	m.dirty = true

@@ -49,13 +49,12 @@ func dlErrClass(err error) string {
 	case errors.Is(err, os.ErrPermission):
 		return "no-permission"
 	}
+	if c := dlNetClass(err); c != "" && c != "timeout" {
+		return c
+	}
 	var ne net.Error
 	if errors.As(err, &ne) && ne.Timeout() {
 		return "timeout"
-	}
-	var de *net.DNSError
-	if errors.As(err, &de) {
-		return "dns"
 	}
 	var ce *tls.CertificateVerificationError
 	if errors.As(err, &ce) {
