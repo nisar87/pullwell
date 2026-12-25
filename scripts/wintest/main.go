@@ -276,7 +276,7 @@ func main() {
 	post("api/app", map[string]any{"uninstall": map[string]any{"data": true}})
 	ok = waitFor(30*time.Second, func() bool { return !exists(exe) })
 	check("Uninstall removes the program file", ok)
-	check("and the previous version", !exists(filepath.Join(dir, *name+"-previous.exe")))
+	check("and the previous version", waitFor(10*time.Second, func() bool { return !exists(filepath.Join(dir, *name+"-previous.exe")) })) // deleted right after it
 	dataDir := filepath.Join(dir, "data")
 	gone := waitFor(130*time.Second, func() bool { return !exists(dataDir) }) // the program tries for 2 minutes: a virus scanner or the window's helper processes can hold a file
 	check("and the data folder (when asked)", gone)
