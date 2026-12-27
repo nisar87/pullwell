@@ -68,6 +68,7 @@ type dlInfo struct {
 	ETag     string `json:"etag"`
 	LastMod  string `json:"lastMod"`
 	Warning  string `json:"warning,omitempty"`
+	attached bool   // the server says itself that it is a file to save (Content-Disposition: attachment)
 }
 
 type dlHTTPErr struct {
@@ -230,6 +231,7 @@ func dlProbeWith(ctx context.Context, c *http.Client, link string, hdr map[strin
 	info.ETag = resp.Header.Get("ETag")
 	info.LastMod = resp.Header.Get("Last-Modified")
 	info.Name = dlPickName(resp.Header.Get("Content-Disposition"), info.FinalURL)
+	info.attached = strings.HasPrefix(strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Disposition"))), "attachment")
 	switch resp.StatusCode {
 	case 206:
 		s, _, total, ok := dlParseRange(resp.Header.Get("Content-Range"))

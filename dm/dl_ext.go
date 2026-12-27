@@ -449,6 +449,9 @@ func registerExtRoutes(mux *http.ServeMux) {
 			UserAgent string `json:"userAgent"`
 			Filename  string `json:"filename"`
 			Auto      bool   `json:"auto"` // the browser started it (not a right-click or the video button)
+			// where the browser's download ended up after the redirects, and the cookies it has there (from 0.18.1)
+			FinalURL    string `json:"finalUrl"`
+			FinalCookie string `json:"finalCookie"`
 		}
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in) != nil {
 			writeErr(w, 400, "bad request")
@@ -461,7 +464,8 @@ func registerExtRoutes(mux *http.ServeMux) {
 			writeJSON(w, map[string]any{"ok": true, "declined": true})
 			return
 		}
-		res, err := dlMgr.addFromBrowser(in.URL, in.Referrer, in.Cookie, in.UserAgent, in.Filename)
+		res, err := dlMgr.takeFromBrowser(browserLink{URL: in.URL, Referrer: in.Referrer, Cookie: in.Cookie, UA: in.UserAgent, Name: in.Filename,
+			Auto: in.Auto, FinalURL: in.FinalURL, FinalCookie: in.FinalCookie})
 		if err != nil {
 			hLog("browser download: not taken (%s)", dlErrClass(err))
 			hCount("browser.not-taken")
@@ -476,19 +480,33 @@ func registerExtRoutes(mux *http.ServeMux) {
 	}))
 }
 
-// addFromBrowser adds a link the browser was about to download. Local-network targets are refused.
-func (m *dlManager) addFromBrowser(link, referrer, cookie, ua, name string) (map[string]any, error) {
+// browserLink is what the extension tells about a link.
+type browserLink struct {
+	URL, Referrer, Cookie, UA, Name string
+	Auto                            bool // the browser has started the download itself and holds it until we answer
+	FinalURL, FinalCookie           string
+}
+
+// header is what the browser would send to link. The cookies are the ones it read for that very link.
+func (b browserLink) header(link, cookie string) map[string]string {
 	h := map[string]string{}
-	if referrer != "" {
-		h["Referer"] = referrer
+	for k, v := range map[string]string{"Referer": b.Referrer, "Cookie": cookie, "User-Agent": b.UA} {
+		if v != "" {
+			h[k] = v
+		}
 	}
-	if cookie != "" {
-		h["Cookie"] = cookie
-	}
-	if ua != "" {
-		h["User-Agent"] = ua
-	}
-	h = dlBindLogin(link, h) // the browser read the cookies for this link
+	return dlBindLogin(link, h)
+}
+
+// addFromBrowser adds a link the person chose in the browser.
+func (m *dlManager) addFromBrowser(link, referrer, cookie, ua, name string) (map[string]any, error) {
+	return m.takeFromBrowser(browserLink{URL: link, Referrer: referrer, Cookie: cookie, UA: ua, Name: name})
+}
+
+// takeFromBrowser adds a link the browser was about to download. Local-network targets are refused.
+func (m *dlManager) takeFromBrowser(b browserLink) (map[string]any, error) {
+	link, name := b.URL, b.Name
+	h := b.header(link, b.Cookie)
 	// Refuse a local-network target now, while the browser still has its own download: the extension cancels that
 	// download as soon as we answer ok, and a link on an ordinary-looking name can resolve to an inside address.
 	if err := dlRefuseLocalTarget(link); err != nil {
@@ -497,8 +515,14 @@ func (m *dlManager) addFromBrowser(link, referrer, cookie, ua, name string) (map
 	// A site that refuses us even after the retries (a login wall, bot protection) would leave the person with a
 	// dead "Download file info" box and a cancelled browser download. Ask the site once now, briefly; when it refuses,
 	// say no, and the extension lets the browser carry on with its own download (it has the person's sign-in).
-	if refused := m.refusedForUs(link, h); refused != "" {
-		return nil, &errSiteRefused{msg: refused}
+	if refused := m.refusedForUs(link, h, b.Auto); refused != "" {
+		// The website may want its sign-in only at the first address: the one the browser was led to often works by itself.
+		fh := b.header(b.FinalURL, b.FinalCookie)
+		if !b.Auto || b.FinalURL == link || !dlIsWeb(b.FinalURL) || dlRefuseLocalTarget(b.FinalURL) != nil || m.refusedForUs(b.FinalURL, fh, true) != "" {
+			return nil, &errSiteRefused{msg: refused}
+		}
+		link, h = b.FinalURL, fh
+		hCount("browser.final-address")
 	}
 	if dlIsMetalink(link) { // the file lists what to download: add those files (no box: the person asked for the list)
 		its, _, err := m.addMetalink(link, dlAdd{Header: h, FromWeb: true})
@@ -541,9 +565,18 @@ func (m *dlManager) addFromBrowser(link, referrer, cookie, ua, name string) (map
 	return map[string]any{"ok": true, "id": it.ID}, nil
 }
 
+func dlIsWeb(link string) bool {
+	u, err := url.Parse(link)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != ""
+}
+
 // refusedForUs returns a message when the site answers 401/403 to every way we ask; "" otherwise (including
 // when the check itself could not run: no line, timeout, other errors - those are handled by the normal flow).
-func (m *dlManager) refusedForUs(link string, h map[string]string) string {
+// held: the browser has this very download open and goes on with it when we say no. Then everything that is not the
+// file counts: no answer in time, a sign-in page sent as if all was well (Google Photos and Takeout do that), a link that works only once,
+// one that works only for the form it came from. Busy (429, 503) does not: some sites allow one connection at a time,
+// and that is the browser's, which ends when we take over.
+func (m *dlManager) refusedForUs(link string, h map[string]string, held bool) string {
 	if dlIsFTP(link) || len(m.lines()) == 0 {
 		return ""
 	}
@@ -552,13 +585,23 @@ func (m *dlManager) refusedForUs(link string, h map[string]string) string {
 	defer cancel()
 	pc := dlLineClient(l, dlLocalHost(dlHostOf(link)))
 	defer pc.CloseIdleConnections()
-	_, _, err := dlProbeReferer(ctx, pc, link, h)
+	info, _, err := dlProbeReferer(ctx, pc, link, h)
+	if held && err == nil && dlPage(info.Type) && !info.attached {
+		hLog("browser download: the site sent us a web page, the browser keeps its file")
+		hCount("browser.page-instead")
+		return "The website refused the file without its sign-in and sent a web page."
+	}
 	var he dlHTTPErr
-	if errors.As(err, &he) && (he.Code == 401 || he.Code == 403) {
+	if errors.As(err, &he) && (he.Code == 401 || he.Code == 403 || held && he.Code != 429 && he.Code != 503) {
 		msg, _ := dlFriendly(err)
 		hLog("browser download: the site refused it (%s)", msg)
 		hCount("browser.refused")
 		return msg
+	}
+	if held && err != nil && !errors.As(err, &he) { // no answer in time, a broken connection: the browser has one that works
+		hLog("browser download: the site did not answer us, the browser keeps its file (%s)", dlErrClass(err))
+		hCount("browser.no-answer")
+		return "The website did not answer " + hName() + "."
 	}
 	return ""
 }

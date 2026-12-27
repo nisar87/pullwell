@@ -106,8 +106,12 @@ async function cookiesFor(url) {
   try { return NMCore.cookieHeader(await api.cookies.getAll({ url })); } catch (e) { return ''; }
 }
 
-async function send(url, referrer, filename, auto) {
-  return nm('/ext/add', { timeout: 12000, body: { url, referrer: referrer || '', cookie: await cookiesFor(url), userAgent: navigator.userAgent, filename: filename || '', auto: !!auto } });
+// finalUrl: where the browser's own download was led to. When the site asks for a sign-in at the first address, {{NAME}} can
+// often take the file from there.
+async function send(url, referrer, filename, auto, finalUrl) {
+  const body = { url, referrer: referrer || '', cookie: await cookiesFor(url), userAgent: navigator.userAgent, filename: filename || '', auto: !!auto };
+  if (finalUrl && finalUrl !== url && /^https?:/i.test(finalUrl)) { body.finalUrl = finalUrl; body.finalCookie = await cookiesFor(finalUrl); }
+  return nm('/ext/add', { timeout: finalUrl ? 20000 : 12000, body });
 }
 
 // A site can refuse the program (some protection services block everything but a real browser) while the browser
@@ -135,14 +139,15 @@ api.downloads.onCreated.addListener(async (item) => {
     const d = NMCore.shouldCatch(item, cfg);
     if (!d.catch || browserOwn.has(item.url)) return;
     try { await api.downloads.pause(item.id); } catch (e) { }
-    const r = await send(item.url, item.referrer, NMCore.cleanName(item.filename), true);
+    const r = await send(item.url, item.referrer, NMCore.cleanName(item.filename), true, item.finalUrl);
     if (r.ok) {
       try { await api.downloads.cancel(item.id); } catch (e) { }
       try { await api.downloads.erase({ id: item.id }); } catch (e) { }
       flash(r.data.duplicate ? '=' : '+');
     } else {
       try { await api.downloads.resume(item.id); } catch (e) { } // the program could not take it: the browser keeps it
-      if (r.status !== 0) flash('!', '#dc2626');
+      if (r.status === 400) flash('B', '#d97706'); // it said no for a reason (the site only lets the browser in): the browser has it, nothing went wrong
+      else if (r.status !== 0) flash('!', '#dc2626');
     }
   } catch (e) { }
 });

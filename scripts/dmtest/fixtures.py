@@ -19,6 +19,8 @@ Content is deterministic (byte i = i % 251) so a download can be checked against
   /disp?name=<text>       tiny file whose Content-Disposition filename is <text> (try ../x, CON, long names, unicode)
   /nolength/<name>        HTTP/1.0 style: no Content-Length, connection close
   /page                   HTML page with .zip, .pdf, .torrent, magnet and page links (link grabber)
+  /signin/<name>          a sign-in page (200, text/html) unless a browser asks (Accept-Language), else the file
+  /signinhop/<name>       the same, but a browser gets 302 -> /file/<name>
   /sha256/<name>          expected SHA-256 of /file/<name>
   /reset                  clear the per-name counters
   /static/...             files in --out (HLS/DASH made with --ffmpeg, see below)
@@ -164,6 +166,12 @@ class H(http.server.BaseHTTPRequestHandler):
         if kind == "changing":
             n = hit("chg" + name)
             return self.send_body(sz, salt=0 if n == 1 else 7, etag='"v%d"' % (1 if n == 1 else 2), name=fn)
+        if kind == "signin":  # as Google does: who is not the signed-in browser gets a page with 200, not an error
+            if not self.headers.get("Accept-Language"): return self.text("<html><body>Sign in</body></html>", "text/html")
+            return self.send_body(sz, name=fn)
+        if kind == "signinhop":  # the same, and the browser is led on to an address that anybody can use
+            if not self.headers.get("Accept-Language"): return self.text("<html><body>Sign in</body></html>", "text/html")
+            return self.text("", code=302, extra={"Location": "/file/" + name})
         if kind == "auth":
             import base64
             if self.headers.get("Authorization") != "Basic " + base64.b64encode(b"user:pass").decode():
