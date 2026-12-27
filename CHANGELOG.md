@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.18.1 (2026-12-27)
+
+- **Google Photos, Google Takeout and other downloads behind a sign-in** came out as a small web page instead of the zip,
+  with the note "This looks like a web page, not a file", and the browser's own download was cancelled. Pullwell now asks
+  the website first: when it gets a sign-in page, an error or no answer instead of the file, the browser, which is signed
+  in, simply goes on with its download. This works with the browser extension you already have.
+- Extension (with the next version from the store): when the file itself lies on another address that needs no sign-in,
+  Pullwell takes it from there. An orange **B** on the extension's button means that the browser downloads this one.
+
 ## 0.18.0 (2026-12-25)
 
 Failed downloads now say why and offer the fix, and nothing you downloaded, and no login, gets lost or sent to the

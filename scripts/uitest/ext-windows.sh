@@ -16,19 +16,10 @@ for i in $(seq 40); do curl -s -o /dev/null http://127.0.0.1:8765/file/1KB && br
 for i in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:9197/ && break; sleep 0.5; done
 curl -s -o /dev/null http://127.0.0.1:9197/ || { echo "the program did not come up"; tail -20 "$work/app/data/"*.log 2>/dev/null; exit 1; }
 
-# ext_check prints STOP_PROGRAM and writes run/stop when it wants the program gone; answer with run/stopped
-( for i in $(seq 1200); do
-    if [ -f "$work/run/stop" ]; then
-      taskkill //F //IM "$(basename "$exe")" > /dev/null 2>&1
-      sleep 1; touch "$work/run/stopped"; break
-    fi; sleep 0.25
-  done ) &
-watcher=$!
-
-node "$here/ext_check.mjs" http://127.0.0.1:9197/ "$work/run" 2>&1 | tee "$out/ext_check.txt"
+# The program and the browser both reach the fixture site through a small proxy of run_extension_check: the program
+# leaves a download to the browser when it cannot reach the site itself. It also quits the program when ext_check asks.
+DISPOSABLE_COPY=1 node "$here/run_extension_check.mjs" http://127.0.0.1:9197/ "$work" http://127.0.0.1:8765 2>&1 | tee "$out/ext_check.txt"
 rc=${PIPESTATUS[0]}
-touch "$work/run/stop" # let the watcher end either way
-wait $watcher 2>/dev/null
 grep -q "^FAIL" "$out/ext_check.txt" && exit 1
 grep -q "passed$" "$out/ext_check.txt" || exit 1
 exit $rc
