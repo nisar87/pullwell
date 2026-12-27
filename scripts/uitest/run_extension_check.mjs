@@ -1,6 +1,7 @@
 // Portable wrapper for ext_check: serve its public-looking fixture host through
 // a local test proxy, enforce assertions, and honor the offline-test stop signal.
-// Run only against a disposable application whose download directory is under /tmp.
+// Run only against a disposable application whose download directory is under /tmp (or, on a throwaway computer such as
+// a Windows runner, with DISPOSABLE_COPY=1).
 // NODE_PATH=<test node_modules> PLAYWRIGHT_BROWSERS_PATH=<cache>
 // node run_extension_check.mjs <app-url> <work-dir> [fixtures-url]
 import fs from 'node:fs';
@@ -11,7 +12,7 @@ const [url, work, fixtures = 'http://127.0.0.1:8765'] = process.argv.slice(2);
 if (!url || !work) throw new Error('Expected isolated app URL and temporary work directory');
 const headers = {'Content-Type':'application/json','X-Pullwell':'1'};
 const config = await (await fetch(new URL('api/downloads',url))).json();
-if (!config.config?.dir?.startsWith('/tmp/')) throw new Error('Use a disposable test copy saving files under /tmp');
+if (!config.config?.dir?.startsWith('/tmp/') && process.env.DISPOSABLE_COPY !== '1') throw new Error('Use a disposable test copy saving files under /tmp');
 fs.mkdirSync(work,{recursive:true});
 // A documentation-only public IP avoids slow or unavailable DNS for the .test
 // hostname. Both the browser and the unchanged app use the same fixture proxy.
@@ -31,7 +32,7 @@ const settings=await fetch(new URL('api/app',url),{method:'POST',headers,body:JS
 if(!settings.ok)throw new Error('Could not configure the isolated fixture proxy');
 await fetch(new URL('api/downloads',url),{method:'POST',headers,body:JSON.stringify({action:'extConfig',extMinMB:5,extOff:false,extNoAsk:false})});
 const original=fs.readFileSync(new URL('ext_check.mjs',import.meta.url),'utf8');
-const source=original.replaceAll('files.example.test',fixtureHost).replace('args: [',`args: [${JSON.stringify('--proxy-server='+proxyURL)}, `);
+const source=original.replaceAll('files.example.test',fixtureHost).replace('[import.meta.url,',`[${JSON.stringify(new URL('ext_check.mjs',import.meta.url).href)},`).replace('args: [',`args: [${JSON.stringify('--proxy-server='+proxyURL)}, `);
 const script=path.join(work,'extension_check.mjs');fs.writeFileSync(script,source);
 const run=path.join(work,'run');let output='',stopping=false;
 const stop=async()=>{

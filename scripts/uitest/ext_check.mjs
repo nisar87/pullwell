@@ -80,14 +80,14 @@ check('a download without a size or file ending is taken by its content type', (
 await pg2.close();
 // a site that wants a sign-in sends us a page instead of the file: the browser, which is signed in, keeps its download
 const pg3 = await ctx.newPage();
-await pg3.setContent('<a id="s" href="http://files.example.test/signin/21MB">photos</a><a id="h" href="http://files.example.test/signinhop/20MB">album</a>');
+await pg3.setContent('<a id="s" href="http://files.example.test/signin/21MB">photos</a><a id="h" href="http://files.example.test/signinhop/19MB">album</a>');
 const nS = (await items()).length; await pg3.click('#s');
 let kept = [];
 for (let i = 0; i < 40 && !kept.some(s => s.endsWith('complete')); i++) { await sleep(300); kept = await sw.evaluate(async () => (await chrome.downloads.search({})).filter(d => d.url.includes('/signin/')).map(d => d.mime + ' ' + d.bytesReceived + ' ' + d.state)); }
 check('a file behind a sign-in stays in the browser and is complete', (await items()).length === nS && kept.length === 1 && kept[0].includes(String(21 * 1048576)) && kept[0].endsWith('complete'), kept.join(' | '));
 await pg3.click('#h'); await sleep(3000);
 its = await items();
-check('when the address behind the sign-in works by itself, the program takes the file from there', its.length === nS + 1 && its.some(v => v.url.endsWith('/file/20MB')) && !its.some(v => v.url.includes('signin')), its.map(v => v.url).join(' | '));
+check('when the address behind the sign-in works by itself, the program takes the file from there', its.length === nS + 1 && its.some(v => v.url.endsWith('/file/19MB')) && !its.some(v => v.url.includes('signin')), its.map(v => v.url).join(' | '));
 await pg3.close();
 // a small one stays in the browser
 await page.click('#small'); await sleep(2500);
